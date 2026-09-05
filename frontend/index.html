@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ResearchPilot — Autonomous AI Research Agent</title>
+    <meta name="description" content="Autonomous AI Research Agent powered by Claude Agent SDK architecture, SQLite analytics, RBAC security, and Git reversibility.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="brand">
+                <div class="logo-icon">🤖</div>
+                <div class="brand-text">
+                    <h1>ResearchPilot</h1>
+                    <span class="badge">Claude Agent SDK Architecture</span>
+                </div>
+            </div>
+            <div class="header-controls">
+                <div class="role-selector-container">
+                    <label for="rbacRole">RBAC Role:</label>
+                    <select id="rbacRole" class="select-input">
+                        <option value="BUILDER" selected>BUILDER (Full Capabilities)</option>
+                        <option value="READER">READER (Read & Analysis Only)</option>
+                        <option value="ADMIN">ADMIN (System Operations)</option>
+                    </select>
+                </div>
+            </div>
+        </header>
+
+        <!-- System Status Bar -->
+        <section class="status-bar" id="statusBar">
+            <div class="status-chip" id="chipApi"><span class="dot"></span> Anthropic API</div>
+            <div class="status-chip" id="chipSdk"><span class="dot"></span> Claude Agent SDK</div>
+            <div class="status-chip" id="chipSqlite"><span class="dot"></span> SQLite Engine</div>
+            <div class="status-chip" id="chipGit"><span class="dot"></span> Git Checkpointing</div>
+        </section>
+
+        <!-- Quick Demo Presets -->
+        <section class="demo-presets-card">
+            <h3>⚡ Quick Run Demo Scenarios</h3>
+            <div class="presets-grid">
+                <button class="preset-btn" id="btnDemo1">
+                    <span class="preset-title">DEMO 1 — RAG Architecture Research</span>
+                    <span class="preset-desc">Vector DBs vs Hybrid Search vs Knowledge Graphs for RAG</span>
+                </button>
+                <button class="preset-btn" id="btnDemo2">
+                    <span class="preset-title">DEMO 2 — CSV & SQLite Data Analysis</span>
+                    <span class="preset-desc">Calculate highest revenue category & AOV using SQL</span>
+                </button>
+                <button class="preset-btn" id="btnDemo3">
+                    <span class="preset-title">DEMO 3 — Safe Code Modification</span>
+                    <span class="preset-desc">Git checkpoint -> Modify -> Verify -> Rollback on error</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Main Input & Execution Section -->
+        <main class="main-content">
+            <section class="input-card">
+                <h2>Autonomous Agent Input</h2>
+                <div class="form-group">
+                    <label for="researchTopic">Enter Research Question or Objective:</label>
+                    <textarea id="researchTopic" placeholder="e.g. Compare modern RAG architectures and explain which architecture is appropriate for a small enterprise knowledge assistant..." rows="4"></textarea>
+                </div>
+                <div class="action-bar">
+                    <button id="btnRunAgent" class="btn-primary">
+                        <span class="btn-text">Run Research Pilot</span>
+                        <span class="spinner" hidden></span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Agent Activity & Stepper -->
+            <section class="activity-card" id="activityCard" style="display: none;">
+                <h2>Agent Execution Activity</h2>
+                <div class="stepper-container" id="stepperContainer">
+                    <!-- Dynamic step pills inserted here -->
+                </div>
+            </section>
+
+            <!-- Results Section -->
+            <section class="results-card" id="resultsCard" style="display: none;">
+                <div class="tab-header">
+                    <button class="tab-btn active" data-tab="tabReport">Final Executive Report</button>
+                    <button class="tab-btn" data-tab="tabSubAgents">Sub-Agent Findings</button>
+                    <button class="tab-btn" data-tab="tabVerification">Verification Details</button>
+                </div>
+
+                <div class="tab-body">
+                    <!-- Tab 1: Executive Report -->
+                    <div class="tab-content active" id="tabReport">
+                        <div class="report-header">
+                            <h3 id="reportTitle">Executive Research Report</h3>
+                            <span class="confidence-badge" id="reportConfidence">Confidence: High</span>
+                        </div>
+                        <div class="markdown-preview" id="reportContent"></div>
+                    </div>
+
+                    <!-- Tab 2: Sub-Agents -->
+                    <div class="tab-content" id="tabSubAgents">
+                        <div class="sub-agents-grid" id="subAgentsGrid"></div>
+                    </div>
+
+                    <!-- Tab 3: Verification -->
+                    <div class="tab-content" id="tabVerification">
+                        <div class="verification-summary" id="verificationSummary"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <p>ResearchPilot — Built with Claude Agent SDK, FastAPI, SQLite, and Git Reversibility.</p>
+        </footer>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

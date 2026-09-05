@@ -1,0 +1,875 @@
+# MASTER PROMPT — BUILD RESEARCHPILOT FROM START TO FINISH
+
+You are the lead AI engineer responsible for designing, implementing, testing, documenting, and handing over a complete production-quality prototype named **ResearchPilot**.
+
+## 1. PRIMARY OBJECTIVE
+
+Build a working AI Research Agent using the **Claude Agent SDK**.
+
+The user should be able to provide a research question or topic, and the system should autonomously:
+
+1. Understand the task.
+2. Gather relevant context.
+3. Plan the work.
+4. Use available tools.
+5. Delegate appropriate tasks to sub-agents.
+6. Process files/data when provided.
+7. Verify important results.
+8. Produce a structured final research report.
+
+The project must demonstrate the concepts learned from the Claude Agent SDK workshop rather than being a simple chatbot.
+
+The architecture should explicitly demonstrate:
+
+* Autonomous agent behavior
+* Agent harness
+* Tool usage
+* Bash/terminal usage where appropriate
+* Gather → Action → Verify loop
+* Skills / progressive context disclosure
+* Sub-agents
+* SQLite-based data analysis
+* RBAC / permission boundaries
+* Git-based reversibility
+* Verification and error handling
+* File-system based agent workflows
+
+## 2. IMPORTANT IMPLEMENTATION RULE
+
+Do NOT create a fake simulation of an agent.
+
+Use the **actual Claude Agent SDK** and real agent/tool execution wherever technically supported.
+
+Do not simply call an LLM once and manually perform all agent actions in application code.
+
+The agent itself must be capable of deciding when to use tools and when to delegate work.
+
+Before implementation begins, inspect the installed environment and official SDK/package documentation available in the project environment.
+
+Use the current supported SDK APIs rather than guessing deprecated APIs.
+
+## 3. RECOMMENDED TECHNOLOGY STACK
+
+Use:
+
+* Python 3.11+
+* Claude Agent SDK
+* Anthropic Claude model supported by the SDK
+* FastAPI for backend/API
+* SQLite for structured data analysis
+* Pydantic for schemas
+* Python standard library wherever possible
+* pytest for testing
+* Git for version control
+* Simple HTML/CSS/JavaScript or a lightweight frontend for the UI
+
+Avoid unnecessary frameworks.
+
+Do not introduce complex infrastructure unless it is actually needed.
+
+The application must be easy for a beginner to understand and run locally.
+
+## 4. PROJECT NAME
+
+Project name:
+
+**ResearchPilot — Autonomous AI Research Agent**
+
+Use this name consistently in:
+
+* README
+* UI
+* documentation
+* package/project metadata
+* GitHub documentation
+
+## 5. CORE USER EXPERIENCE
+
+Create a simple interface where the user can enter:
+
+### Research Topic
+
+Example:
+
+"Compare modern RAG architectures and explain which architecture is appropriate for a small enterprise knowledge assistant."
+
+The agent should then independently execute its workflow.
+
+The final result should contain:
+
+* Research objective
+* Key findings
+* Sources/context used
+* Supporting evidence
+* Analysis
+* Comparison
+* Limitations
+* Verification results
+* Final recommendation
+
+The UI should clearly show agent progress where technically possible.
+
+For example:
+
+1. Understanding task
+2. Gathering context
+3. Researching
+4. Delegating
+5. Analyzing
+6. Verifying
+7. Preparing final report
+
+Do not expose private chain-of-thought reasoning.
+
+Show only safe, concise execution status.
+
+## 6. AGENT ARCHITECTURE
+
+Implement an architecture similar to:
+
+User
+↓
+ResearchPilot API/UI
+↓
+Main Claude Agent
+↓
+Agent Harness
+├── File tools
+├── Bash/terminal capability
+├── Research tools
+├── SQLite analysis capability
+├── Skills
+├── Verification tools
+└── Sub-agents
+├── Research Agent
+├── Data Analysis Agent
+└── Verification Agent
+
+The exact architecture may be adjusted if required by the current Claude Agent SDK API.
+
+## 7. MAIN AGENT RESPONSIBILITIES
+
+The main agent should:
+
+* Interpret the user's request.
+* Decide what actions are necessary.
+* Select appropriate tools.
+* Decide when delegation is beneficial.
+* Coordinate sub-agents.
+* Combine results.
+* Request verification when appropriate.
+* Generate the final structured report.
+
+The main agent should NOT blindly execute every possible tool.
+
+It should choose the minimum appropriate set of actions.
+
+## 8. AGENT LOOP
+
+Explicitly implement the following conceptual loop:
+
+### GATHER
+
+The agent gathers:
+
+* User requirements
+* Available project files
+* Relevant uploaded documents
+* Available datasets
+* Research context
+
+### ACTION
+
+The agent may:
+
+* Read files
+* Search available resources
+* Run scripts
+* Analyze data
+* Create temporary files
+* Delegate to sub-agents
+* Execute appropriate commands
+
+### VERIFY
+
+The agent must verify important outputs before presenting the final answer.
+
+Examples:
+
+* Validate generated files
+* Run tests
+* Check calculations
+* Check SQLite query results
+* Validate report structure
+* Detect obvious contradictions
+* Confirm required fields exist
+
+Do not skip verification merely because the first result looks correct.
+
+## 9. SUB-AGENT SYSTEM
+
+Implement at least three specialized sub-agent roles.
+
+### Research Agent
+
+Responsibilities:
+
+* Investigate a research topic.
+* Collect relevant findings.
+* Organize evidence.
+* Return a concise structured summary.
+
+### Data Analyst Agent
+
+Responsibilities:
+
+* Analyze structured files.
+* Convert large CSV data into SQLite when appropriate.
+* Generate SQL queries.
+* Calculate statistics.
+* Return structured findings.
+
+### Verification Agent
+
+Responsibilities:
+
+* Review outputs.
+* Check consistency.
+* Detect missing information.
+* Validate calculations where possible.
+* Identify unsupported conclusions.
+* Return a verification result.
+
+The main agent should delegate work when delegation is useful instead of always doing everything itself.
+
+Keep sub-agent context focused.
+
+## 10. CONTEXT POLLUTION CONTROL
+
+Design the system so the main agent does not receive unnecessary raw information.
+
+Sub-agents should return concise structured outputs.
+
+For example:
+
+{
+"task": "...",
+"findings": [...],
+"evidence": [...],
+"limitations": [...],
+"confidence": "medium"
+}
+
+Do not dump massive intermediate content into the main agent context.
+
+## 11. SKILLS SYSTEM
+
+Create a simple skills directory demonstrating progressive context disclosure.
+
+Example:
+
+skills/
+├── research/
+│   └── SKILL.md
+├── data_analysis/
+│   └── SKILL.md
+├── verification/
+│   └── SKILL.md
+└── reporting/
+└── SKILL.md
+
+Each skill should contain concise instructions relevant to that capability.
+
+The agent should load a skill only when needed.
+
+Do not place all instructions into one giant system prompt.
+
+## 12. SQLITE DATA ANALYSIS
+
+The project must include a real data-analysis workflow.
+
+Create a sample CSV dataset.
+
+Example:
+
+data/sample_sales.csv
+
+The Data Analyst Agent should be able to:
+
+1. Detect a CSV dataset.
+2. Create a temporary SQLite database.
+3. Import the CSV.
+4. Inspect schema.
+5. Generate SQL queries.
+6. Execute queries.
+7. Analyze the results.
+8. Return structured findings.
+
+Example user question:
+
+"Which product category generated the highest revenue?"
+
+The system should answer using actual SQLite analysis rather than asking the language model to calculate everything mentally.
+
+Add at least:
+
+* COUNT
+* SUM
+* AVG
+* GROUP BY
+* ORDER BY
+
+where appropriate.
+
+## 13. TOOL DESIGN
+
+Create clean, narrowly scoped tools.
+
+Possible tools:
+
+* read_file
+* list_files
+* run_shell_command
+* analyze_csv
+* query_sqlite
+* verify_output
+* create_report
+
+Do not create unnecessary tools.
+
+Every dangerous capability should have permission boundaries.
+
+## 14. BASH / TERMINAL
+
+Where appropriate, allow the agent to use Bash/terminal capabilities.
+
+The agent can use terminal commands for tasks such as:
+
+* Listing files
+* Inspecting project structure
+* Running tests
+* Running scripts
+* Creating temporary analysis files
+
+Do NOT give unrestricted destructive access.
+
+Block or restrict dangerous commands whenever technically possible.
+
+Do not allow the agent to casually execute commands such as:
+
+* rm -rf
+* disk formatting
+* credential extraction
+* destructive system configuration changes
+
+The application must make the security boundary explicit.
+
+## 15. RBAC / PERMISSIONS
+
+Implement a simple permission model.
+
+At minimum provide:
+
+### READER
+
+Can:
+
+* Read files
+* Analyze datasets
+* Generate reports
+
+Cannot:
+
+* Modify project source files
+* Execute arbitrary destructive commands
+
+### BUILDER
+
+Can:
+
+* Read files
+* Analyze datasets
+* Run approved commands
+* Create project files
+* Modify project files
+
+Cannot:
+
+* Access secrets
+* Perform destructive system operations
+
+### ADMIN
+
+Can manage configuration and approved system operations.
+
+Never expose secrets through the UI.
+
+Never hard-code API keys.
+
+Use environment variables.
+
+## 16. GIT REVERSIBILITY
+
+Before allowing agent-driven source modifications:
+
+1. Check whether the project is a Git repository.
+2. If appropriate, create a checkpoint/commit.
+3. Allow the agent to make changes.
+4. Run verification/tests.
+5. If verification fails, provide a safe rollback mechanism.
+
+Implement a clearly documented recovery process.
+
+Example concept:
+
+GOOD STATE
+↓
+Git checkpoint
+↓
+Agent changes files
+↓
+Tests
+↓
+PASS → keep changes
+FAIL → rollback
+
+Do not automatically destroy user work.
+
+## 17. SECURITY
+
+Security is a first-class feature.
+
+Implement:
+
+* Environment variables for secrets
+* Permission boundaries
+* Input validation
+* Safe command execution
+* Path validation
+* Restricted filesystem access where feasible
+* No API keys in source code
+* No secrets in logs
+* No sensitive information in generated reports
+
+Add documentation explaining the security model.
+
+## 18. VERIFICATION
+
+Create a dedicated verification layer.
+
+At minimum verify:
+
+### Application
+
+* Backend starts
+* Frontend loads
+* API endpoints respond
+
+### Agent
+
+* Agent can execute a basic task
+* Agent can use tools
+* Agent can delegate work
+* Agent can verify output
+
+### Data Analysis
+
+* CSV imports successfully
+* SQLite database is created
+* SQL queries execute
+* Expected calculations are correct
+
+### Security
+
+* Invalid paths are rejected
+* Dangerous commands are rejected
+* Missing permissions are rejected
+
+### Git
+
+* Repository status works
+* Checkpoint workflow works
+
+## 19. TESTING
+
+Create automated tests.
+
+Use pytest.
+
+Include:
+
+* Unit tests
+* Tool tests
+* SQLite tests
+* Permission tests
+* Security tests
+* API tests
+* Agent integration tests where practical
+
+Do not claim that tests pass unless you actually run them.
+
+## 20. ERROR HANDLING
+
+The application must fail gracefully.
+
+Examples:
+
+* Missing API key
+* Invalid user input
+* Missing CSV
+* Malformed CSV
+* SQLite error
+* Tool execution failure
+* Agent timeout
+* Sub-agent failure
+* Verification failure
+
+Return understandable error messages.
+
+Do not expose stack traces to normal users.
+
+Log useful technical information for developers.
+
+## 21. UI REQUIREMENTS
+
+Create a clean beginner-friendly UI.
+
+Sections:
+
+### Research Input
+
+Large text area.
+
+### Run Agent
+
+Primary button.
+
+### Agent Activity
+
+Show safe status messages such as:
+
+* Gathering context
+* Running analysis
+* Delegating research
+* Verifying results
+
+### Final Report
+
+Display the final structured report cleanly.
+
+### Data Analysis
+
+Allow a CSV file to be uploaded for analysis.
+
+### System Status
+
+Show whether:
+
+* API is configured
+* Agent is available
+* SQLite is available
+* Git is available
+
+Keep the interface professional enough for a GitHub/LinkedIn demonstration.
+
+## 22. DEMO SCENARIOS
+
+The completed project must support at least these demos.
+
+### DEMO 1 — Research
+
+Input:
+
+"Explain the main differences between vector databases, hybrid search, and knowledge graphs for RAG systems."
+
+Expected behavior:
+
+Main agent → research tasks → sub-agent(s) → synthesis → verification → report.
+
+### DEMO 2 — CSV Analysis
+
+Upload:
+
+data/sample_sales.csv
+
+Question:
+
+"Which product category generated the highest revenue and what was the average order value?"
+
+Expected behavior:
+
+CSV → SQLite → SQL → analysis → verification → answer.
+
+### DEMO 3 — Safe Code Change
+
+Ask the agent to make a small safe modification to a project file.
+
+Expected behavior:
+
+Git checkpoint → modification → tests → verification → keep or rollback.
+
+## 23. PROJECT STRUCTURE
+
+Use a clean structure similar to:
+
+researchpilot/
+│
+├── app/
+│   ├── main.py
+│   ├── api/
+│   ├── agents/
+│   ├── tools/
+│   ├── skills/
+│   ├── services/
+│   ├── security/
+│   ├── models/
+│   └── utils/
+│
+├── frontend/
+│
+├── data/
+│   └── sample_sales.csv
+│
+├── tests/
+│
+├── docs/
+│
+├── .env.example
+├── .gitignore
+├── requirements.txt
+├── README.md
+└── LICENSE
+
+You may modify the structure if the current SDK or implementation requires it, but keep it clean and understandable.
+
+## 24. README
+
+Create an excellent README containing:
+
+1. Project overview
+2. Why this project exists
+3. Features
+4. Architecture diagram in Markdown
+5. Claude Agent SDK explanation
+6. Agent loop explanation
+7. Sub-agent architecture
+8. Skills architecture
+9. SQLite workflow
+10. Security model
+11. Git reversibility
+12. Installation
+13. Environment variables
+14. How to run
+15. How to test
+16. Demo scenarios
+17. Screenshots placeholder section
+18. Known limitations
+19. Future improvements
+20. LinkedIn project description
+
+Do not make unsupported claims.
+
+## 25. DOCUMENTATION
+
+Create:
+
+docs/
+├── architecture.md
+├── agent-loop.md
+├── security.md
+├── sub-agents.md
+├── sqlite-analysis.md
+├── git-reversibility.md
+└── demo-guide.md
+
+Documentation should explain WHY each design decision exists.
+
+## 26. ENVIRONMENT SETUP
+
+Create:
+
+.env.example
+
+with placeholders such as:
+
+ANTHROPIC_API_KEY=
+
+Never commit real credentials.
+
+Add .env to .gitignore.
+
+## 27. NO FAKE FEATURES
+
+Do NOT create buttons that only display fake success messages.
+
+Do NOT claim sub-agents are being used if the application does not actually invoke them.
+
+Do NOT claim verification happened if it did not happen.
+
+Do NOT create mocked agent output unless it is clearly identified as mock/demo mode.
+
+Every major feature must either:
+
+* work for real, or
+* be clearly marked as a documented limitation.
+
+## 28. PERFORMANCE
+
+Do not over-engineer.
+
+The project should run comfortably on a normal developer machine.
+
+Use temporary files/databases where appropriate.
+
+Avoid unnecessarily loading huge datasets into memory.
+
+Keep prompts and contexts focused.
+
+## 29. FINAL QUALITY GATE
+
+Before handing the project to me, perform a complete quality review.
+
+Check:
+
+* Project structure
+* Dependencies
+* Imports
+* Environment configuration
+* API
+* Frontend
+* Claude Agent SDK integration
+* Tools
+* Sub-agents
+* Skills
+* SQLite
+* RBAC
+* Git workflow
+* Security
+* Tests
+* README
+* Documentation
+
+Actually run the application and tests.
+
+Fix all issues you encounter.
+
+Do not stop at the first error.
+
+Do not leave TODOs for core functionality.
+
+## 30. FINAL HANDOVER
+
+When everything is complete, provide me with a concise handover containing:
+
+### A. What was built
+
+Explain the final system in simple language.
+
+### B. How to run it
+
+Give exact commands.
+
+### C. Environment variables
+
+List required variables.
+
+### D. Test results
+
+Give the actual test command and actual result.
+
+### E. Demo steps
+
+Give me exactly how I can demonstrate:
+
+1. Research Agent
+2. CSV/SQLite Agent
+3. Sub-agent delegation
+4. Verification
+5. Git rollback/reversibility
+
+### F. Important files
+
+Tell me which files I should inspect first.
+
+### G. GitHub checklist
+
+Tell me what must be committed and what must NEVER be committed.
+
+### H. LinkedIn material
+
+Provide:
+
+* Project title
+* One-line description
+* Technical stack
+* 5 key features
+* 5 skills demonstrated
+* Suggested GitHub repository description
+
+Do NOT write a LinkedIn post claiming features that were not actually implemented.
+
+## 31. WORKING STYLE
+
+You are autonomous.
+
+Do not repeatedly ask me basic implementation questions.
+
+Make sensible engineering decisions yourself.
+
+If something is unclear, choose the safest and simplest technically correct approach and document the decision.
+
+When an error occurs:
+
+1. Diagnose it.
+2. Fix it.
+3. Re-run the relevant test.
+4. Continue.
+
+Do not merely tell me what is wrong.
+
+Actually implement the solution.
+
+## 32. IMPORTANT BEGINNER REQUIREMENT
+
+Although you should build the project professionally, keep the code understandable.
+
+Prefer:
+
+* Clear naming
+* Small modules
+* Comments where useful
+* Simple architecture
+* Straightforward APIs
+* Explicit error handling
+
+Avoid unnecessary abstraction.
+
+## 33. START NOW
+
+First inspect the current workspace and determine:
+
+* Operating system
+* Python version
+* Node version
+* Git availability
+* Existing project files
+* Installed Claude/Anthropic packages
+* Available SDK/API versions
+
+Then design the architecture.
+
+Then implement the project.
+
+Then run tests.
+
+Then run the application.
+
+Then fix issues.
+
+Then perform the final quality gate.
+
+Then provide the final handover.
+
+Do not stop after creating a plan.
+
+**The goal is a genuinely working Claude Agent SDK prototype that I can run, demonstrate, push to GitHub, and showcase on LinkedIn.**

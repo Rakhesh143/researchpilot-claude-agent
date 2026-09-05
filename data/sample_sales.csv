@@ -1,0 +1,11 @@
+order_id,date,category,product_name,quantity,unit_price,total_revenue,region
+1001,2026-01-05,Electronics,Enterprise AI Server,2,2500.00,5000.00,North America
+1002,2026-01-06,Software,Cloud Analytics Suite,5,400.00,2000.00,Europe
+1003,2026-01-10,Electronics,GPU Workstation,1,4500.00,4500.00,Asia Pacific
+1004,2026-01-12,Hardware,Edge Gateway Router,10,150.00,1500.00,North America
+1005,2026-01-15,Software,Security Audit Tool,3,800.00,2400.00,Europe
+1006,2026-01-18,Electronics,High-Speed Interconnect,8,350.00,2800.00,North America
+1007,2026-01-20,Services,Agent Deployment Support,4,1200.00,4800.00,Asia Pacific
+1008,2026-01-22,Electronics,Tensor Processing Unit,3,3000.00,9000.00,North America
+1009,2026-01-25,Software,Knowledge Graph Engine,2,1800.00,3600.00,Europe
+1010,2026-01-28,Services,Custom RAG Pipeline Dev,1,6500.00,6500.00,North America
