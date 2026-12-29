@@ -2,7 +2,7 @@
 
 ResearchPilot is a Python/FastAPI portfolio project that combines real, isolated Gemini Gen AI SDK or Claude Agent SDK research and review sessions with deterministic SQLite analysis. The workbench is intentionally local, not a multi-tenant production service.
 
-> **Verification status:** The software includes a live SDK path, but running live research requires a valid Gemini key (default, free-tier compatible) or Anthropic API key and credit. Automated tests exercise the actual installed SDK interfaces with mocked network results; they do not claim a live model call. The bundled offline sample uses real SQL, not simulated LLM answers.
+> **Verification status:** On 29 December 2026, all 19 automated tests and the actual Gemini public-reference workflow passed in [GitHub Actions](https://github.com/Rakhesh143/researchpilot-claude-agent/actions/runs/52492474986). The live smoke test verified model-driven tool selection, actual reference lookup, structured synthesis, and a separate verification call. Other automated tests mock network responses; a live Claude call has not been verified. The offline sample uses real SQL, not simulated LLM answers.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ Browser / FastAPI request
 
 - **Tool use:** Gemini calls a strict local reference lookup or SQLite sample-metrics tool, then gets its actual result for structured synthesis. The reference notes are intentionally limited to bundled technical sources, not live web search. Claude optionally uses WebSearch. The verification stage receives separate context with no tools.
 - **Structured results:** Pydantic/JSON Schema defines research findings, sources, recommendations and verification issues. Invalid or missing SDK results fail clearly.
-- **Context isolation:** Each stage opens a fresh temporary working directory and does not inherit project-level settings, other sessions or local MCP servers. Only relevant skill guidance, topic and bounded aggregate context are passed.
+- **Context isolation:** Gemini stages send separate stateless SDK requests; Claude stages use fresh temporary working directories without inherited project settings, other sessions or local MCP servers. Only relevant skill guidance, topic and bounded aggregate context are passed.
 - **Verification:** Numerical reconciliation checks group counts, revenue totals and weighted average against the SQLite overall result. A distinct model call flags unsupported claims and contradictions. Gemini citations must match returned references; URL syntax is checked for both providers. Source accuracy is **not** independently guaranteed.
 - **Cost and reliability:** Gemini uses two model calls for research and one for verification, explicit output-token bounds and a 120-second stage timeout. On HTTP 429 it retries once on the same key, then returns a clear quota error. A backup key is used only for a key-specific credential failure, not for bypassing project quota. Claude: up to eight SDK turns for research, three for verification, 120-second timeout and a $0.25 SDK budget target per stage. A failed request does not silently fall back to fabricated output. Actual stage calls/turns, tokens or cost metadata and observed tools are exposed in the API trace.
 - **Safe design:** No live agent shell, arbitrary file reads/edits or broad MCP configuration. A separate, explicitly requested disposable Git demo illustrates syntax validation and rollback without changing the original repository.
@@ -91,7 +91,7 @@ Repository Actions secrets named `GEMINI_API_KEY` and optionally `GEMINI_API_KEY
 python -m pytest -q
 ```
 
-Tests cover the API, missing-key behavior, SDK options and structured output, independent verification, erroneous source references, deterministic data reconciliation, traversal rejection, and disposable Git rollback. Live calls have not been independently verified without API credentials. A complete model-based factual audit and full production authentication/authorization are future work.
+Tests cover the API, missing-key behavior, SDK options and structured output, independent verification, erroneous source references, deterministic data reconciliation, traversal rejection, and disposable Git rollback. The live Gemini smoke test passed using encrypted repository credentials; live Claude testing remains optional and unverified. A complete model-based factual audit and full production authentication/authorization are future work.
 
 This project is for local use. The role selector is a policy **demo**, not authentication. Do not expose the service publicly without adding proper identity, rate limiting, quotas and deployment isolation. Model-generated content and retrieved pages are untrusted; no arbitrary model-generated code is executed.
 
