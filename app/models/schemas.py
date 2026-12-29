@@ -42,6 +42,7 @@ class ResearchRequest(BaseModel):
     role: UserRole = UserRole.BUILDER
     mode: Literal["live", "sample"] = "live"
     include_sample_data: bool = False
+    provider: Literal["gemini", "claude"] = "gemini"
 
 class ResearchResponse(BaseModel):
     success: bool = True
@@ -49,6 +50,7 @@ class ResearchResponse(BaseModel):
     steps: List[AgentStepProgress]
     sub_agent_findings: List[SubAgentFinding]
     report: ResearchReport
+    provider: str = "no LLM"
     agent_trace: List[Dict[str, Any]] = Field(default_factory=list)
     execution_time_seconds: float
     mode: Literal["live", "sample"] = "live"
@@ -67,6 +69,8 @@ class SafeEditRequest(BaseModel):
 class SystemStatusResponse(BaseModel):
     status: str
     api_configured: bool
+    gemini_configured: bool = False
+    gemini_sdk_available: bool = False
     agent_sdk_available: bool
     sqlite_available: bool
     git_available: bool

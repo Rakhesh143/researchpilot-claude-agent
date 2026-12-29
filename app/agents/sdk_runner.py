@@ -30,16 +30,21 @@ class AgentRun(Generic[T]):
     turns: int
     cost_usd: float | None
     tools: tuple[str, ...]
+    provider: str = "Claude Agent SDK"
+    observed_urls: tuple[str, ...] | None = None
+    evidence_context: dict | None = None
+    tokens: int | None = None
 
     def trace(self, stage: str) -> dict:
         return {"stage": stage, "turns": self.turns, "cost_usd": self.cost_usd,
-                "tools_used": list(self.tools)}
+                "tools_used": list(self.tools), "provider": self.provider, "tokens": self.tokens}
 
 
 class ClaudeRunner:
+    provider = "Claude Agent SDK"
     """Separate SDK session per stage, structured output, bounded cost/turns."""
 
-    async def run(self, prompt: str, schema: type[T], *, web_search: bool = False) -> AgentRun[T]:
+    async def run(self, prompt: str, schema: type[T], *, web_search: bool = False, sample_metrics: dict | None = None) -> AgentRun[T]:
         if not api_configured():
             raise AgentUnavailable("Configure ANTHROPIC_API_KEY in the server environment to run live research.")
         try:

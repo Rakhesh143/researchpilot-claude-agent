@@ -3,6 +3,8 @@ from pathlib import Path
 import time
 
 from app.agents.sub_agents import SubAgentOrchestrator, valid_source
+from app.agents.gemini_runner import GeminiRunner
+from app.agents.sdk_runner import ClaudeRunner
 from app.models.schemas import (
     AgentStepProgress, ResearchRequest, ResearchResponse, ResearchReport,
     SubAgentFinding, VerificationResult,
@@ -15,7 +17,8 @@ SAMPLE = ROOT / "data" / "sample_sales.csv"
 
 class ClaudeAgentHarness:
     def __init__(self, workspace_dir: str = str(ROOT), runner=None):
-        self.orchestrator = SubAgentOrchestrator(runner, workspace_dir)
+        self.runner = runner
+        self.workspace_dir = workspace_dir
 
     async def execute_research_workflow(self, request: ResearchRequest) -> ResearchResponse:
         start = time.monotonic()
@@ -24,6 +27,7 @@ class ClaudeAgentHarness:
         sources = []
         metrics = {}
         trace = []
+        provider_label = "no LLM"
         if request.mode == "sample":
             # This is a fully deterministic offline analysis, NOT an AI result.
             metrics = SQLiteDataService().run_sales_analysis(str(SAMPLE))
@@ -38,21 +42,24 @@ class ClaudeAgentHarness:
             sources = ["data/sample_sales.csv (bundled sample data)"]
             recommendation = "Use these results only as an illustrative analysis of the bundled sample dataset."
         else:
+            runner = self.runner or (GeminiRunner() if request.provider == "gemini" else ClaudeRunner())
+            orchestrator = SubAgentOrchestrator(runner, self.workspace_dir)
             if request.include_sample_data:
                 metrics = SQLiteDataService().run_sales_analysis(str(SAMPLE))
                 findings.append(self._data_finding(metrics))
                 sources.append("data/sample_sales.csv (bundled sample data)")
                 steps.append(AgentStepProgress(step="2. Local SQLite analysis",
-                                                details="Computed sample data aggregates before passing them to Claude."))
+                                                details="Computed sample data SQL aggregates before passing them to the model."))
             steps.append(AgentStepProgress(step="Research skill loaded",
                                             details="Loaded the research-stage skill for contextual guidance."))
-            research_run = await self.orchestrator.run_research_agent(request.topic, metrics or None)
+            research_run = await orchestrator.run_research_agent(request.topic, metrics or None)
             draft = research_run.payload
+            provider_label = research_run.provider
             trace.append(research_run.trace("research"))
-            findings.insert(0, self.orchestrator.finding(draft, request.topic))
-            sources.extend(s.url for s in draft.sources if valid_source(s.url))
-            steps.append(AgentStepProgress(step="Live research agent", details="Claude SDK returned structured findings."))
-            verification, verify_trace = await self.orchestrator.run_verification_agent(draft, metrics or None)
+            findings.insert(0, orchestrator.finding(draft, request.topic, research_run))
+            sources.extend(s.url for s in draft.sources if valid_source(s.url) and (research_run.observed_urls is None or s.url in research_run.observed_urls))
+            steps.append(AgentStepProgress(step="Live research agent", details=f"{provider_label} returned structured findings."))
+            verification, verify_trace = await orchestrator.run_verification_agent(draft, metrics or None, research_run)
             trace.append(verify_trace)
             if metrics:
                 check = self._verify_metrics(metrics)
@@ -70,7 +77,7 @@ class ClaudeAgentHarness:
         limitations.append("The verification stage is not a guarantee of factual accuracy.")
         raw = "\n".join([
             f"# ResearchPilot: {request.topic}",
-            f"Mode: {'Local sample analysis (no LLM)' if request.mode == 'sample' else 'Live Claude Agent SDK'}",
+            f"Mode: {'Local sample analysis (no LLM)' if request.mode == 'sample' else 'Live ' + provider_label}",
             "## Findings", *[f"- {v}" for v in key],
             "## Evidence", *[f"- {v}" for v in evidence],
             "## Limitations", *[f"- {v}" for v in limitations],
@@ -79,7 +86,7 @@ class ClaudeAgentHarness:
             "## Recommendation", recommendation,
         ])
         return ResearchResponse(
-            success=True, topic=request.topic, mode=request.mode, steps=steps,
+            success=True, topic=request.topic, mode=request.mode, provider=provider_label, steps=steps,
             agent_trace=trace, sub_agent_findings=findings, execution_time_seconds=round(time.monotonic()-start, 2),
             report=ResearchReport(objective=request.topic, key_findings=key,
                 sources_used=sources, supporting_evidence=evidence, quantitative_analysis=metrics,

@@ -4,6 +4,7 @@ document.addEventListener('DOMContentLoaded', () => {
         chipApi: document.getElementById('chipApi'),
         chipSdk: document.getElementById('chipSdk'),
         chipSqlite: document.getElementById('chipSqlite'),
+        chipGemini: document.getElementById('chipGemini'),
         chipGit: document.getElementById('chipGit')
     };
 
@@ -31,8 +32,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await fetch('/api/status');
             if (res.ok) {
                 const data = await res.json();
-                updateChip(statusBar.chipApi, data.api_configured, data.api_configured ? "API Key Configured" : "API key required for live research");
+                updateChip(statusBar.chipApi, data.api_configured, data.api_configured ? "Anthropic API key configured" : "Claude optional (no key)");
                 updateChip(statusBar.chipSdk, data.agent_sdk_available, data.agent_sdk_available ? "Claude Agent SDK installed" : "Claude Agent SDK missing");
+                updateChip(statusBar.chipGemini, data.gemini_configured && data.gemini_sdk_available, data.gemini_configured && data.gemini_sdk_available ? "Gemini key and SDK configured" : "Gemini key/SDK not configured");
                 updateChip(statusBar.chipSqlite, data.sqlite_available, "SQLite Engine Active");
                 updateChip(statusBar.chipGit, data.git_available, data.git_available ? "Git demo available" : "Git not installed");
             }
@@ -88,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await fetch('/api/research', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ topic, role, mode })
+                body: JSON.stringify({ topic, role, mode, provider: document.getElementById("provider").value, include_sample_data: document.getElementById("includeSampleData").checked })
             });
 
             const data = await res.json();
@@ -156,7 +158,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resultsCard.style.display = 'block';
         reportTitle.textContent = `${data.mode === "sample" ? "Local sample analysis" : "Live research report"}: ${data.topic}`;
         const trace = (data.agent_trace || []).map(t =>
-            `- ${t.stage}: ${t.turns} turns, tools: ${t.tools_used.join(", ") || "none"}, cost metadata: ${t.cost_usd == null ? "unavailable" : "$" + t.cost_usd.toFixed(4)}`
+            `- ${t.stage} (${t.provider}): ${t.turns} calls/turns, tokens: ${t.tokens ?? "not reported"}, tools: ${t.tools_used.join(", ") || "none"}, cost metadata: ${t.cost_usd == null ? "unavailable" : "$" + t.cost_usd.toFixed(4)}`
         ).join("\n");
         reportContent.textContent = data.report.raw_markdown + (trace ? "\n\n## Actual SDK stage trace\n" + trace : "");
 

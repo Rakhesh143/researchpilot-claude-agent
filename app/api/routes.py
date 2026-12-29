@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from app.models.schemas import ResearchRequest, ResearchResponse, CSVAnalysisRequest, SafeEditRequest, SystemStatusResponse, UserRole
 from app.agents.claude_harness import ClaudeAgentHarness
 from app.agents.sdk_runner import AgentUnavailable, AgentExecutionError, api_configured
+from app.agents.gemini_runner import GeminiRateLimited, gemini_configured
 from app.security.rbac import RBACManager, PermissionDeniedError
 from app.tools.tools import AgentTools
 
@@ -25,8 +26,14 @@ def get_system_status():
         sdk_available = True
     except ImportError:
         sdk_available = False
+    try:
+        from google import genai
+        gemini_sdk_available = True
+    except ImportError:
+        gemini_sdk_available = False
     return SystemStatusResponse(
         status="operational", api_configured=api_configured(),
+        gemini_configured=gemini_configured(), gemini_sdk_available=gemini_sdk_available,
         agent_sdk_available=sdk_available, sqlite_available=True,
         git_available=bool(shutil.which("git")),
         python_version=sys.version.split()[0], current_role=UserRole.READER.value,
@@ -41,6 +48,8 @@ async def execute_research(request: ResearchRequest):
         return await harness.execute_research_workflow(request)
     except AgentUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
+    except GeminiRateLimited as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from None
     except AgentExecutionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
 

@@ -53,10 +53,10 @@ class SubAgentOrchestrator:
             "facts and cite the dataset in the report rather than inventing web URLs.\n"
             + json.dumps({"topic": topic, "sample_metrics": metrics}, ensure_ascii=False)
         )
-        return await self.runner.run(prompt, ResearchDraft, web_search=metrics is None)
+        return await self.runner.run(prompt, ResearchDraft, web_search=metrics is None, sample_metrics=metrics)
 
     async def run_verification_agent(
-        self, draft: ResearchDraft, metrics: dict | None = None
+        self, draft: ResearchDraft, metrics: dict | None = None, research_run: AgentRun | None = None
     ) -> tuple[VerificationResult, dict]:
         skill = self.skills_registry.get_skill("verification") or ""
         run = await self.runner.run(
@@ -65,19 +65,21 @@ class SubAgentOrchestrator:
             "evidence, internal contradictions, and numbers inconsistent with provided data. "
             "You cannot independently establish source accuracy; state that limitation. "
             "Fail if any significant issue remains.\n"
-            + json.dumps({"draft": draft.model_dump(), "sample_metrics": metrics}, ensure_ascii=False),
+            + json.dumps({"draft": draft.model_dump(), "sample_metrics": metrics, "retrieved_evidence": research_run.evidence_context if research_run else None}, ensure_ascii=False),
             ReviewDraft,
             web_search=False,
         )
         review = run.payload
         sources_valid = all(valid_source(s.url) for s in draft.sources)
+        if research_run and research_run.observed_urls is not None:
+            sources_valid = sources_valid and all(s.url in research_run.observed_urls for s in draft.sources)
         source_coverage = metrics is not None or bool(draft.sources)
         checks = [
             {"check": "Non-empty findings", "passed": bool(draft.findings),
              "detail": "Structured schema required at least one finding."},
             {"check": "Evidence references present", "passed": sources_valid and source_coverage,
-             "detail": "HTTPS citation syntax checked; source content has not been independently fact-checked."},
-            {"check": "Separate Claude verification stage", "passed": review.passed and not review.issues,
+             "detail": "HTTPS citation syntax and available retrieved-source list checked; source content has not been independently fact-checked."},
+            {"check": "Separate model verification stage", "passed": review.passed and not review.issues,
              "detail": review.summary},
         ]
         issues = list(review.issues)
@@ -89,10 +91,10 @@ class SubAgentOrchestrator:
         ), run.trace("verification")
 
     @staticmethod
-    def finding(draft: ResearchDraft, topic: str) -> SubAgentFinding:
+    def finding(draft: ResearchDraft, topic: str, run: AgentRun) -> SubAgentFinding:
         return SubAgentFinding(
-            task=topic, agent_type="Research Agent (live Claude SDK)",
+            task=topic, agent_type=f"Research Agent ({run.provider})",
             findings=draft.findings,
-            evidence=[f"{s.title}: {s.url} — {s.supports}" for s in draft.sources if valid_source(s.url)],
-            limitations=draft.limitations, confidence="unrated",
+            evidence=[f"{s.title}: {s.url} — {s.supports}" for s in draft.sources if valid_source(s.url) and (run.observed_urls is None or s.url in run.observed_urls)],
+            limitations=draft.limitations + ([run.evidence_context["source_scope"]] if run.evidence_context else []), confidence="unrated",
         )

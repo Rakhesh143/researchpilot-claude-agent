@@ -21,7 +21,7 @@ class FakeRunner:
         self.issue = issue
         self.bad_source = bad_source
 
-    async def run(self, prompt, schema, *, web_search=False):
+    async def run(self, prompt, schema, *, web_search=False, sample_metrics=None):
         self.calls.append((prompt, schema, web_search))
         if schema is ResearchDraft:
             payload = ResearchDraft(findings=["SQLite supports aggregate functions."],
@@ -43,7 +43,7 @@ def test_status():
 def test_live_missing_key_does_not_simulate(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(routes, "harness", ClaudeAgentHarness())
-    result = client.post("/api/research", json={"topic": "RAG systems"})
+    result = client.post("/api/research", json={"topic": "RAG systems", "provider":"claude"})
     assert result.status_code == 503
     assert "ANTHROPIC_API_KEY" in result.json()["detail"]
 
