@@ -1,127 +1,88 @@
-import os
+"""Local demo API. The agent cannot execute shell commands or edit host files."""
+import shutil
+import subprocess
 import sys
-import sqlite3
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
-from app.models.schemas import (
-    ResearchRequest, ResearchResponse, CSVAnalysisRequest,
-    SafeEditRequest, SystemStatusResponse, UserRole
-)
-from app.agents.claude_harness import ClaudeAgentHarness
-from app.services.sqlite_service import SQLiteDataService
-from app.services.git_reversibility import GitReversibilityManager
-from app.security.rbac import RBACManager, PermissionDeniedError
+import tempfile
+from pathlib import Path
 
+from fastapi import APIRouter, HTTPException
+from app.models.schemas import ResearchRequest, ResearchResponse, CSVAnalysisRequest, SafeEditRequest, SystemStatusResponse, UserRole
+from app.agents.claude_harness import ClaudeAgentHarness
+from app.agents.sdk_runner import AgentUnavailable, AgentExecutionError, api_configured
+from app.security.rbac import RBACManager, PermissionDeniedError
+from app.tools.tools import AgentTools
+
+ROOT = Path(__file__).resolve().parents[2]
 router = APIRouter(prefix="/api")
 harness = ClaudeAgentHarness()
-sqlite_service = SQLiteDataService()
-git_manager = GitReversibilityManager()
+local_tools = AgentTools()
+
 
 @router.get("/status", response_model=SystemStatusResponse)
 def get_system_status():
-    api_configured = bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
-    
-    # Check claude_agent_sdk import
     try:
         import claude_agent_sdk
         sdk_available = True
     except ImportError:
         sdk_available = False
-        
-    sqlite_available = True
-    git_avail = git_manager.is_git_repo()
-    
     return SystemStatusResponse(
-        status="operational",
-        api_configured=api_configured,
-        agent_sdk_available=sdk_available,
-        sqlite_available=sqlite_available,
-        git_available=git_avail,
-        python_version=sys.version.split()[0],
-        current_role=UserRole.BUILDER.value
+        status="operational", api_configured=api_configured(),
+        agent_sdk_available=sdk_available, sqlite_available=True,
+        git_available=bool(shutil.which("git")),
+        python_version=sys.version.split()[0], current_role=UserRole.READER.value,
     )
 
+
 @router.post("/research", response_model=ResearchResponse)
-def execute_research(request: ResearchRequest):
+async def execute_research(request: ResearchRequest):
+    if not RBACManager.check_permission(request.role, "read"):
+        raise HTTPException(status_code=403, detail="Permission denied.")
     try:
-        if not RBACManager.check_permission(request.role, "read"):
-            raise HTTPException(status_code=403, detail="Permission Denied for current RBAC role.")
-        return harness.execute_research_workflow(request)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return await harness.execute_research_workflow(request)
+    except AgentUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except AgentExecutionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+
 
 @router.post("/analyze-csv")
 def analyze_csv_endpoint(request: CSVAnalysisRequest):
     try:
-        if not RBACManager.check_permission(request.role, "analyze"):
-            raise HTTPException(status_code=403, detail="Permission Denied for CSV data analysis.")
-            
-        res = sqlite_service.run_sales_analysis(request.file_path)
-        return {"success": True, "question": request.question, "analysis": res}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return local_tools.analyze_csv(request.file_path, request.role)
+    except PermissionDeniedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+
 
 @router.post("/safe-edit")
 def safe_edit_endpoint(request: SafeEditRequest):
-    """
-    Demo 3 — Safe Code Modification:
-    1. Checks RBAC permissions.
-    2. Creates Git checkpoint.
-    3. Writes new content to target file.
-    4. Runs verification (e.g. syntax check or test).
-    5. If verification succeeds, keeps change; if failed, performs automatic Git rollback.
-    """
-    try:
-        if not RBACManager.check_permission(request.role, "edit_file"):
-            raise PermissionDeniedError("Permission Denied: User role cannot modify project files.")
-
-        RBACManager.validate_path_access(request.target_file, request.role)
-
-        # 1. Create Git Checkpoint
-        checkpoint = git_manager.create_checkpoint(f"Checkpoint before modifying {request.target_file}")
-
-        # Backup original content in memory if git is unavailable
-        original_content = None
-        if os.path.exists(request.target_file):
-            with open(request.target_file, "r", encoding="utf-8") as f:
-                original_content = f.read()
-
-        # 2. Modify target file
-        with open(request.target_file, "w", encoding="utf-8") as f:
-            f.write(request.new_content)
-
-        # 3. Verification step (Syntax check via python compilation if python file)
-        verified = True
-        verification_error = None
-        if request.target_file.endswith(".py"):
+    """Explicit demo only: modify a disposable Git workspace, never host files."""
+    if not RBACManager.check_permission(request.role, "edit_file"):
+        raise HTTPException(status_code=403, detail="Reader cannot edit even the demo.")
+    if request.target_file != "data/demo_target.py":
+        raise HTTPException(status_code=403, detail="Only the isolated demo target can be modified.")
+    if not shutil.which("git"):
+        raise HTTPException(status_code=503, detail="Git is required for this demo.")
+    with tempfile.TemporaryDirectory(prefix="researchpilot-edit-") as tmp:
+        work = Path(tmp)
+        file = work / "demo_target.py"
+        file.write_bytes((ROOT / "data" / "demo_target.py").read_bytes())
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=ResearchPilot Demo", "-c",
+                            "user.email=demo@example.invalid", *args], cwd=work,
+                           check=True, capture_output=True, timeout=10)
+        try:
+            git("init", "-q")
+            git("add", "demo_target.py")
+            git("commit", "-qm", "Baseline snapshot")
+            file.write_text(request.new_content, encoding="utf-8")
             try:
-                compile(request.new_content, request.target_file, "exec")
-            except Exception as syntax_err:
-                verified = False
-                verification_error = str(syntax_err)
-
-        # 4. Rollback if verification failed
-        if not verified:
-            if checkpoint.get("success"):
-                git_manager.rollback(checkpoint, request.target_file)
-            elif original_content is not None:
-                with open(request.target_file, "w", encoding="utf-8") as f:
-                    f.write(original_content)
-
-            return {
-                "success": False,
-                "action": "rolled_back",
-                "message": f"Verification failed ({verification_error}). File reverted to safe state.",
-                "checkpoint": checkpoint
-            }
-
-        return {
-            "success": True,
-            "action": "kept",
-            "message": f"Successfully updated {request.target_file} after passing verification.",
-            "checkpoint": checkpoint
-        }
-
-    except PermissionDeniedError as pde:
-        raise HTTPException(status_code=403, detail=str(pde))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+                # Compile syntax only. Never execute user/model-generated code.
+                compile(request.new_content, str(file), "exec")
+            except (SyntaxError, ValueError):
+                git("restore", "--source=HEAD", "--", "demo_target.py")
+                return {"success": False, "action": "rolled_back",
+                        "message": "Syntax check failed. Git restored the disposable baseline."}
+            return {"success": True, "action": "kept_in_demo",
+                    "message": "Syntax check passed in the disposable Git workspace. No host files changed."}
+        except (subprocess.SubprocessError, OSError):
+            raise HTTPException(status_code=500, detail="Isolated Git demo failed.") from None

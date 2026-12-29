@@ -1,196 +1,93 @@
-# ResearchPilot — Autonomous AI Research Agent
+# ResearchPilot — Live Claude Agent SDK Research Workbench
 
-[![Python Version](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https.python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.136%2B-009688.svg)](https://fastapi.tiangolo.com)
-[![Claude Agent SDK](https://img.shields.io/badge/Claude%20Agent%20SDK-Enabled-violet.svg)](https://anthropic.com)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+ResearchPilot is a Python/FastAPI portfolio project that combines real, isolated Claude Agent SDK research and review sessions with deterministic SQLite analysis. The workbench is intentionally local, not a multi-tenant production service.
 
-## 1. Project Overview
-**ResearchPilot** is an autonomous AI Research Agent built using the **Claude Agent SDK** architecture. It demonstrates how modern agentic systems can independently gather research context, analyze structured datasets via SQLite, delegate specialized tasks to sub-agents, enforce strict security permissions (RBAC), and safely edit project code with Git reversibility.
+> **Verification status:** The software includes a live SDK path, but running live research requires a valid Anthropic API key and API credit. Automated tests exercise the actual installed SDK interface with mocked network results; they do not claim a live paid model call. The bundled offline sample uses real SQL, not simulated LLM answers.
 
----
+## Architecture
 
-## 2. Why This Project Exists
-Rather than relying on basic single-prompt LLM wrappers or fake simulations, ResearchPilot demonstrates the full suite of production agentic engineering concepts taught in advanced agent workshops:
-- Multi-agent context isolation (preventing context pollution).
-- Progressive skill disclosure (loading instructions on demand).
-- Deterministic data analysis (using actual SQLite queries instead of LLM mental math).
-- Security boundaries (RBAC filters blocking dangerous terminal operations).
-- Git-based code modification reversibility with automated test verification.
-
----
-
-## 3. Key Features
-- **Claude Agent SDK Integration**: Real agent harness driving multi-agent delegation.
-- **Gather → Action → Verify Loop**: Explicit three-stage execution pipeline.
-- **Specialized Sub-Agents**: Research Agent, Data Analyst Agent, and Verification Agent.
-- **SQLite Analytical Engine**: Automates CSV import and runs aggregate ANSI SQL (`SUM`, `AVG`, `COUNT`, `GROUP BY`).
-- **Progressive Skill System**: On-demand context loading from `skills/<skill_name>/SKILL.md`.
-- **RBAC Security Boundaries**: READER, BUILDER, ADMIN tiers with command regex sanitization.
-- **Git Reversibility**: Automatic snapshot/stash creation before file editing with rollback on verification failure.
-- **Modern Web UI**: Interactive dashboard with real-time agent progress stepper, report viewer, sub-agent tabs, and pre-built demo runners.
-
----
-
-## 4. Architecture Diagram
-
-```
-User Query (UI / API)
-        │
-        ▼
-   FastAPI Web Server (app/main.py & app/api/routes.py)
-        │
-        ▼
-   Claude Agent Harness (app/agents/claude_harness.py)
-        │
-  ┌─────┴──────────────────────────┐
-  │   Gather -> Action -> Verify   │
-  └─────┬──────────────────────────┘
-        │
-  ┌─────┼──────────────────────────┬──────────────────────────┐
-  ▼     ▼                          ▼                          ▼
-Skills Registry           Sub-Agent Orchestrator       Agent Tools            RBAC & Security
-(app/skills/)             (app/agents/sub_agents.py)   (app/tools/tools.py)   (app/security/rbac.py)
- ├── research/             ├── Research Agent           ├── read_file          ├── READER / BUILDER / ADMIN
- ├── data_analysis/        ├── Data Analyst Agent       ├── analyze_csv        ├── Command Sanitizer
- ├── verification/         └── Verification Agent       ├── query_sqlite       └── Git Reversibility
- └── reporting/                                         └── verify_output          (app/services/git_reversibility.py)
+```text
+Browser / FastAPI request
+         |
+    Validate input
+         |
+         +-- Explicit offline sample mode --> SQLite --> reconcile totals --> report
+         |
+         +-- Live mode
+               |
+               +-- Optional local sample analysis (real SQL aggregates)
+               |
+               +-- Research stage: isolated Claude SDK session
+               |   WebSearch allowed only for public research
+               |   Load research skill; return typed findings and cited evidence
+               |
+               +-- Verification stage: new Claude SDK session
+               |   Separate context, no tools; audit the findings and data
+               |
+               +-- Deterministic checks + report + stage trace
 ```
 
----
+### What makes this agentic
 
-## 5. Claude Agent SDK Explanation
-ResearchPilot uses the **Claude Agent SDK** to orchestrate tool selection, sub-agent spawning, and step-by-step execution. When an `ANTHROPIC_API_KEY` is provided, the harness connects directly to Claude models. If unconfigured, ResearchPilot seamlessly runs in an autonomous local driver mode so all features, tests, and UI demos remain fully functional.
+- **Tool use:** The SDK's WebSearch tool is exposed only to the live research stage. An observed WebSearch call is required for a public research result. The verifier uses a separate session without tools.
+- **Structured results:** Pydantic/JSON Schema defines research findings, sources, recommendations and verification issues. Invalid or missing SDK results fail clearly.
+- **Context isolation:** Each stage opens a fresh temporary working directory and does not inherit project-level settings, other sessions or local MCP servers. Only relevant skill guidance, topic and bounded aggregate context are passed.
+- **Verification:** Numerical reconciliation checks group counts, revenue totals and weighted average against the SQLite overall result. A distinct Claude session flags unsupported claims and contradictions. Citation URL syntax is checked; source accuracy is **not** independently guaranteed.
+- **Cost and reliability:** Up to eight SDK turns for research, three for verification, 120-second timeout and a $0.25 SDK budget target per stage. A failed request does not silently fall back to fabricated output. Actual stage turns, cost metadata and observed tools are exposed in the API trace.
+- **Safe design:** No live agent shell, arbitrary file reads/edits or broad MCP configuration. A separate, explicitly requested disposable Git demo illustrates syntax validation and rollback without changing the original repository.
 
----
+## Run locally
 
-## 6. The Agent Loop (Gather → Action → Verify)
-- **Gather**: Collects user intent, target file paths, and environment context.
-- **Action**: Loads progressive skill guidelines, delegates to sub-agents, and runs SQL/tool commands.
-- **Verify**: Audit findings, checks numerical constraints, and verifies logical consistency before compiling reports.
+Python 3.11+ and Git are required. Install the packages:
 
----
-
-## 7. Sub-Agent Architecture
-To prevent context pollution, raw search outputs and raw CSV data are processed by dedicated sub-agents:
-1. **Research Agent**: Synthesizes technical domain findings.
-2. **Data Analyst Agent**: Ingests CSV into SQLite and executes aggregate SQL queries.
-3. **Verification Agent**: Validates logical integrity and numerical correctness.
-
----
-
-## 8. Skills Architecture (Progressive Context Disclosure)
-Instead of placing all domain rules into a single monolithic prompt, skills are modularly loaded from disk:
-- `skills/research/SKILL.md`
-- `skills/data_analysis/SKILL.md`
-- `skills/verification/SKILL.md`
-- `skills/reporting/SKILL.md`
-
----
-
-## 9. SQLite Analytical Workflow
-ResearchPilot converts structured CSV files into an in-memory SQLite table (`sales`). The Data Analyst Agent executes real SQL queries:
-```sql
-SELECT category, COUNT(order_id), SUM(total_revenue), AVG(total_revenue)
-FROM sales
-GROUP BY category
-ORDER BY SUM(total_revenue) DESC;
-```
-
----
-
-## 10. Security Model (RBAC)
-- **READER**: File read & dataset analysis only. Terminal execution blocked.
-- **BUILDER**: Full read/analyze capabilities + checkpointed code editing and approved command execution.
-- **ADMIN**: Administrative configuration operations.
-- **Command Sanitizer**: Blocks `rm -rf`, disk format commands, and credential extraction.
-
----
-
-## 11. Git Reversibility
-Before modifying source code, ResearchPilot creates a Git checkpoint. If syntax checks or tests fail post-edit, `git checkout HEAD -- <file>` automatically restores the original file.
-
----
-
-## 12. Installation
 ```bash
-git clone https://github.com/your-username/researchpilot.git
-cd researchpilot
+git clone https://github.com/Rakhesh143/researchpilot-claude-agent.git
+cd researchpilot-claude-agent
+python -m venv .venv
+# Activate .venv for your OS, then:
 python -m pip install -r requirements.txt
 ```
 
----
+Copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` locally for live research. Never commit the real key. For the offline SQL and safe-edit demos the key is not needed.
 
-## 13. Environment Variables
-Copy `.env.example` to `.env`:
 ```bash
-cp .env.example .env
-```
-Edit `.env`:
-```env
-ANTHROPIC_API_KEY=your_key_here
-PORT=8000
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
----
+Open <http://127.0.0.1:8000>. The visual dashboard has:
 
-## 14. How to Run
-Start the FastAPI server:
+1. **Live RAG research:** Claude researches the topic, then a separate Claude session reviews the output.
+2. **Offline CSV & SQLite:** Analyzes bundled, illustrative sales data and reconciles actual SQL results, without contacting a model.
+3. **Safe Git edit demo:** Uses a disposable Git repository; compilation checks syntax only and restores the baseline if invalid. No submitted Python is executed.
+
+## API
+
+- `GET /api/status` — check SDK installation and key configuration; never returns the key.
+- `POST /api/research` — `{"topic":"Compare hybrid search and vector retrieval","mode":"live"}`
+- `POST /api/research` — `{"topic":"Summarize sample revenue","mode":"sample"}`
+- To include sample data in a live research run, set `"include_sample_data": true`.
+- `POST /api/analyze-csv` — bundled sample dataset only.
+- `POST /api/safe-edit` — isolated demo target only; not an arbitrary file editor.
+
+A missing API key gives 503, and failed/invalid SDK execution gives 502. A successful report may still contain a **FLAGGED** verification verdict.
+
+## Tests and limitations
+
 ```bash
-python -m uvicorn app.main:app --port 8000 --reload
-```
-Open your browser to: `http://localhost:8000`
-
----
-
-## 15. How to Test
-Run the automated test suite with pytest:
-```bash
-pytest -v
+python -m pytest -q
 ```
 
----
+Tests cover the API, missing-key behavior, SDK options and structured output, independent verification, erroneous source references, deterministic data reconciliation, traversal rejection, and disposable Git rollback. Live calls have not been independently verified without API credentials. A complete model-based factual audit and full production authentication/authorization are future work.
 
-## 16. Demo Scenarios
-1. **Demo 1 — RAG Architecture Research**: Compares Vector DBs, Hybrid Search, and Knowledge Graphs.
-2. **Demo 2 — CSV/SQLite Analysis**: Auto-ingests `data/sample_sales.csv` into SQLite and calculates top category revenue and AOV.
-3. **Demo 3 — Safe Code Modification**: Demonstrates Git checkpointing, code editing, and verification rollback protection.
+This project is for local use. The role selector is a policy **demo**, not authentication. Do not expose the service publicly without adding proper identity, rate limiting, quotas and deployment isolation. Model-generated content and retrieved pages are untrusted; no arbitrary model-generated code is executed.
 
----
+## Implementation links
 
-## 17. Screenshots & UI Showcase
+- [Real SDK adapter](app/agents/sdk_runner.py)
+- [Evidence and independent verification stages](app/agents/sub_agents.py)
+- [Orchestration and numerical reconciliation](app/agents/claude_harness.py)
+- [Deterministic SQLite analysis](app/services/sqlite_service.py)
+- [Automated tests](tests/test_app.py)
+- [Anthropic's official Agent SDK cookbook](https://platform.claude.com/cookbook/claude-agent-sdk-00-the-one-liner-research-agent)
 
-### 🎥 Live Dashboard Walkthrough
-![ResearchPilot Live Demo](screenshots/researchpilot_demo.gif)
-
-### 📸 Component Snapshots
-| Dashboard Overview & Status | Autonomous Execution Stepper |
-|:---:|:---:|
-| ![Dashboard Overview](screenshots/01_dashboard_overview.png) | ![Execution Stepper](screenshots/02_execution_stepper.png) |
-
-| Sub-Agent Findings (Research & SQLite) | Automated Verification Audit |
-|:---:|:---:|
-| ![Sub-Agents Findings](screenshots/04_subagents_findings.png) | ![Verification Audit](screenshots/05_verification_audit.png) |
-
-| Executive Research Report | SQLite Aggregate Data Analysis |
-|:---:|:---:|
-| ![Executive Report](screenshots/03_executive_report.png) | ![SQLite Analysis](screenshots/06_sqlite_data_analysis.png) |
-
----
-
-## 18. Known Limitations
-- SQLite analysis currently supports single CSV table imports per run.
-- Git reversibility requires `git` executable installed on the host system.
-
----
-
-## 19. Future Improvements
-- Multi-table SQL join capabilities for complex relational schemas.
-- Streaming WebSockets UI updates for live token generation.
-
----
-
-## 20. LinkedIn Showcase Description
-**Headline**: Built ResearchPilot: Autonomous AI Research Agent with Claude Agent SDK & SQLite Analytics!
-**Summary**: Excited to share ResearchPilot, an autonomous agentic framework demonstrating multi-agent delegation, progressive skill loading, SQLite aggregate data analysis, RBAC security, and Git code reversibility.
-**Tech Stack**: Python 3.11+, Claude Agent SDK, FastAPI, SQLite, Pydantic, pytest, Git.
+The original dashboard screenshots are historical illustrations from the earlier prototype; they are not evidence of a live Claude call. This upgrade was implemented with AI coding assistance; technical claims are limited to the checked-in code and documented tests.

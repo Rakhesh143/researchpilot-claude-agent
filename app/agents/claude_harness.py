@@ -1,156 +1,114 @@
-import os
+"""ResearchPilot runner: real SDK research + isolated audit; explicit local sample demo."""
+from pathlib import Path
 import time
-import json
-from typing import Dict, Any, List, Optional
+
+from app.agents.sub_agents import SubAgentOrchestrator, valid_source
 from app.models.schemas import (
-    ResearchRequest, ResearchResponse, AgentStepProgress,
-    SubAgentFinding, VerificationResult, ResearchReport, UserRole
+    AgentStepProgress, ResearchRequest, ResearchResponse, ResearchReport,
+    SubAgentFinding, VerificationResult,
 )
-from app.agents.sub_agents import SubAgentOrchestrator
-from app.skills.skills_registry import SkillsRegistry
-from app.tools.tools import AgentTools
+from app.services.sqlite_service import SQLiteDataService
+
+ROOT = Path(__file__).resolve().parents[2]
+SAMPLE = ROOT / "data" / "sample_sales.csv"
+
 
 class ClaudeAgentHarness:
-    """
-    Main ResearchPilot Agent Harness utilizing the Claude Agent SDK architecture.
-    Orchestrates the Gather -> Action -> Verify loop, skill progressive disclosure,
-    sub-agent delegation, and structured final report generation.
-    """
-    def __init__(self, workspace_dir: str = "."):
-        self.workspace_dir = workspace_dir
-        self.orchestrator = SubAgentOrchestrator(workspace_dir=workspace_dir)
-        self.skills_registry = SkillsRegistry()
-        self.tools = AgentTools(workspace_dir=workspace_dir)
-        self.api_key = os.getenv("ANTHROPIC_API_KEY", "")
+    def __init__(self, workspace_dir: str = str(ROOT), runner=None):
+        self.orchestrator = SubAgentOrchestrator(runner, workspace_dir)
 
-    def execute_research_workflow(self, request: ResearchRequest) -> ResearchResponse:
-        start_time = time.time()
-        steps: List[AgentStepProgress] = []
-        sub_findings: List[SubAgentFinding] = []
-
-        # STEP 1: GATHER — Understand user request & gather context
-        steps.append(AgentStepProgress(
-            step="1. Gather Context & Intent",
-            status="completed",
-            details=f"Deconstructed prompt: '{request.topic}' under RBAC role '{request.role.value}'."
-        ))
-
-        # STEP 2: ACTION (Skill Loading & Sub-Agent Delegation)
-        # Load Research Skill
-        steps.append(AgentStepProgress(
-            step="2. Load Skill Context (Progressive Disclosure)",
-            status="completed",
-            details="Dynamically loaded 'skills/research/SKILL.md' guidelines."
-        ))
-
-        # Delegate to Research Sub-Agent
-        steps.append(AgentStepProgress(
-            step="3. Delegate to Research Sub-Agent",
-            status="completed",
-            details="Research Agent executed domain synthesis and evidence collection."
-        ))
-        res_finding = self.orchestrator.run_research_agent(topic=request.topic, role=request.role)
-        sub_findings.append(res_finding)
-
-        # Delegate to Data Analyst Sub-Agent if CSV/Data mentioned or standard dataset available
-        if "csv" in request.topic.lower() or "data" in request.topic.lower() or "revenue" in request.topic.lower():
-            steps.append(AgentStepProgress(
-                step="4. Delegate to Data Analyst Sub-Agent (SQLite)",
-                status="completed",
-                details="Data Analyst Agent ingested CSV into SQLite and executed aggregate SQL queries."
-            ))
-            data_finding = self.orchestrator.run_data_analyst_agent(
-                csv_file_path="data/sample_sales.csv",
-                question=request.topic,
-                role=request.role
+    async def execute_research_workflow(self, request: ResearchRequest) -> ResearchResponse:
+        start = time.monotonic()
+        steps = [AgentStepProgress(step="1. Gather context", details="Validated the request.")]
+        findings = []
+        sources = []
+        metrics = {}
+        trace = []
+        if request.mode == "sample":
+            # This is a fully deterministic offline analysis, NOT an AI result.
+            metrics = SQLiteDataService().run_sales_analysis(str(SAMPLE))
+            findings.append(self._data_finding(metrics))
+            steps.append(AgentStepProgress(step="2. Local SQLite analysis",
+                                            details="Executed aggregate SQL against the bundled sample dataset."))
+            check = self._verify_metrics(metrics)
+            verification = VerificationResult(
+                passed=check["passed"], checks=[check], contradictions=[] if check["passed"] else [check["detail"]],
+                summary="Deterministic sample-data reconciliation; no LLM or web research was used.",
             )
-            sub_findings.append(data_finding)
-
-        # STEP 3: VERIFY — Verification Sub-Agent & Output Assertion
-        steps.append(AgentStepProgress(
-            step="5. Run Verification Agent",
-            status="completed",
-            details="Verification Agent performed logical, numerical, and structural validation checks."
-        ))
-        verification_res = self.orchestrator.run_verification_agent(findings=sub_findings, role=request.role)
-
-        # STEP 4: REPORT — Synthesize Final Structured Report
-        steps.append(AgentStepProgress(
-            step="6. Generate Structured Final Report",
-            status="completed",
-            details="Compiled final ResearchPilot executive report."
-        ))
-
-        report = self._compile_report(request.topic, sub_findings, verification_res)
-        exec_time = round(time.time() - start_time, 2)
-
+            sources = ["data/sample_sales.csv (bundled sample data)"]
+            recommendation = "Use these results only as an illustrative analysis of the bundled sample dataset."
+        else:
+            if request.include_sample_data:
+                metrics = SQLiteDataService().run_sales_analysis(str(SAMPLE))
+                findings.append(self._data_finding(metrics))
+                sources.append("data/sample_sales.csv (bundled sample data)")
+                steps.append(AgentStepProgress(step="2. Local SQLite analysis",
+                                                details="Computed sample data aggregates before passing them to Claude."))
+            steps.append(AgentStepProgress(step="Research skill loaded",
+                                            details="Loaded the research-stage skill for contextual guidance."))
+            research_run = await self.orchestrator.run_research_agent(request.topic, metrics or None)
+            draft = research_run.payload
+            trace.append(research_run.trace("research"))
+            findings.insert(0, self.orchestrator.finding(draft, request.topic))
+            sources.extend(s.url for s in draft.sources if valid_source(s.url))
+            steps.append(AgentStepProgress(step="Live research agent", details="Claude SDK returned structured findings."))
+            verification, verify_trace = await self.orchestrator.run_verification_agent(draft, metrics or None)
+            trace.append(verify_trace)
+            if metrics:
+                check = self._verify_metrics(metrics)
+                verification.checks.append(check)
+                verification.passed = verification.passed and check["passed"]
+                if not check["passed"]:
+                    verification.contradictions.append(check["detail"])
+            recommendation = draft.recommendation if verification.passed else "Review the flagged issues before relying on this report."
+        steps.append(AgentStepProgress(step="Verification", status="completed" if verification.passed else "failed",
+                                        details=verification.summary))
+        steps.append(AgentStepProgress(step="Final structured report", details="Assembled findings and limitations."))
+        key = [item for f in findings for item in f.findings]
+        evidence = [item for f in findings for item in f.evidence]
+        limitations = [item for f in findings for item in f.limitations]
+        limitations.append("The verification stage is not a guarantee of factual accuracy.")
+        raw = "\n".join([
+            f"# ResearchPilot: {request.topic}",
+            f"Mode: {'Local sample analysis (no LLM)' if request.mode == 'sample' else 'Live Claude Agent SDK'}",
+            "## Findings", *[f"- {v}" for v in key],
+            "## Evidence", *[f"- {v}" for v in evidence],
+            "## Limitations", *[f"- {v}" for v in limitations],
+            "## Verification", f"Status: {'PASSED' if verification.passed else 'FLAGGED'}",
+            verification.summary, *[f"- {v}" for v in verification.contradictions],
+            "## Recommendation", recommendation,
+        ])
         return ResearchResponse(
-            success=True,
-            topic=request.topic,
-            steps=steps,
-            sub_agent_findings=sub_findings,
-            report=report,
-            execution_time_seconds=exec_time
+            success=True, topic=request.topic, mode=request.mode, steps=steps,
+            agent_trace=trace, sub_agent_findings=findings, execution_time_seconds=round(time.monotonic()-start, 2),
+            report=ResearchReport(objective=request.topic, key_findings=key,
+                sources_used=sources, supporting_evidence=evidence, quantitative_analysis=metrics,
+                limitations=limitations, verification_result=verification,
+                final_recommendation=recommendation, raw_markdown=raw),
         )
 
-    def _compile_report(self, topic: str, sub_findings: List[SubAgentFinding], verification: VerificationResult) -> ResearchReport:
-        key_findings = []
-        sources = ["Academic Literature / Web Context", "SQLite In-Memory Database (`sales` table)"]
-        evidence = []
-        limitations = []
-        
-        for sf in sub_findings:
-            key_findings.extend(sf.findings)
-            evidence.extend(sf.evidence)
-            limitations.extend(sf.limitations)
-
-        quant_analysis = {
-            "dataset": "data/sample_sales.csv",
-            "primary_metric": "Aggregate Revenue & Order Distribution",
-            "verification_status": "Passed" if verification.passed else "Failed"
-        }
-
-        rec = (
-            f"Based on autonomous research and analysis for '{topic}', "
-            "we recommend implementing a Hybrid Search architecture with dense-sparse rank fusion for unstructured search, "
-            "complemented by SQLite indexed querying for structured relational analytics."
+    @staticmethod
+    def _data_finding(metrics: dict) -> SubAgentFinding:
+        return SubAgentFinding(
+            task="Aggregate bundled sales CSV", agent_type="Deterministic SQLite analysis",
+            findings=[
+                f"Highest revenue category: {metrics['highest_revenue_category']}.",
+                f"Category revenue: {metrics['category_revenue']:.2f}.",
+                f"Average order value: {metrics['category_avg_order_value']:.2f}.",
+            ],
+            evidence=["SQLite SUM, COUNT, AVG, GROUP BY queries over data/sample_sales.csv."],
+            limitations=["Sample sales data only; no claim about a real business."], confidence="computed",
         )
 
-        raw_md = f"""# ResearchPilot Executive Report: {topic}
-
-## 1. Research Objective
-Analyze technical architecture, trade-offs, and empirical metrics for: **{topic}**.
-
-## 2. Key Findings
-"""
-        for kf in key_findings:
-            raw_md += f"- {kf}\n"
-
-        raw_md += "\n## 3. Supporting Evidence\n"
-        for ev in evidence:
-            raw_md += f"- {ev}\n"
-
-        raw_md += "\n## 4. Identified Limitations\n"
-        for lim in limitations:
-            raw_md += f"- {lim}\n"
-
-        raw_md += f"""
-## 5. Verification Results
-- **Status**: {"PASSED" if verification.passed else "FAILED"}
-- **Checks Summary**: {verification.summary}
-
-## 6. Final Recommendation
-{rec}
-"""
-
-        return ResearchReport(
-            objective=f"Autonomous research and analysis for '{topic}'",
-            key_findings=key_findings,
-            sources_used=sources,
-            supporting_evidence=evidence,
-            quantitative_analysis=quant_analysis,
-            limitations=limitations,
-            verification_result=verification,
-            final_recommendation=rec,
-            raw_markdown=raw_md
-        )
+    @staticmethod
+    def _verify_metrics(metrics: dict) -> dict:
+        rows = metrics["category_breakdown"]["rows"]
+        overall = metrics["overall_summary"]["rows"][0]
+        count = sum(row[1] for row in rows)
+        revenue = sum(row[3] for row in rows)
+        average = revenue / count if count else 0
+        passed = (count == overall[0] and abs(revenue-overall[1]) <= 0.02
+                  and abs(average-overall[2]) <= 0.02)
+        return {"check": "SQLite aggregate reconciliation", "passed": passed,
+                "detail": "Group counts/revenue and weighted average reconcile with overall totals."
+                          if passed else "Category aggregates do not reconcile with overall totals."}

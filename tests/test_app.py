@@ -1,84 +1,150 @@
-import sys
-import os
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
+import asyncio
+from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
-from app.security.rbac import RBACManager, PermissionDeniedError
-from app.models.schemas import UserRole
+from app.api import routes
+from app.agents.sdk_runner import ClaudeRunner, AgentRun, AgentExecutionError
+from app.agents.sub_agents import ResearchDraft, ReviewDraft, Source
+from app.agents.claude_harness import ClaudeAgentHarness
+from app.models.schemas import ResearchRequest
 from app.services.sqlite_service import SQLiteDataService
-from app.services.git_reversibility import GitReversibilityManager
-from app.skills.skills_registry import SkillsRegistry
-from app.agents.sub_agents import SubAgentOrchestrator
 
 client = TestClient(app)
+ROOT = Path(__file__).resolve().parents[1]
 
-def test_system_status_endpoint():
-    response = client.get("/api/status")
-    assert response.status_code == 200
-    data = response.json()
+
+class FakeRunner:
+    """Only for tests: exercises orchestration without spending API credit."""
+    def __init__(self, issue=False, bad_source=False):
+        self.calls = []
+        self.issue = issue
+        self.bad_source = bad_source
+
+    async def run(self, prompt, schema, *, web_search=False):
+        self.calls.append((prompt, schema, web_search))
+        if schema is ResearchDraft:
+            payload = ResearchDraft(findings=["SQLite supports aggregate functions."],
+                sources=[Source(url="not-a-url" if self.bad_source else "https://sqlite.org/lang_aggfunc.html",
+                                title="SQLite aggregate functions", supports="Aggregate functions")],
+                limitations=["Scope limited to documented functions."], recommendation="Use aggregate SQL.")
+            return AgentRun(payload, 2, 0.01, ("WebSearch",) if web_search else ())
+        return AgentRun(ReviewDraft(passed=not self.issue,
+                                   issues=["Unsupported number"] if self.issue else [],
+                                   summary="Review result"), 1, 0.002, ())
+
+
+def test_status():
+    data = client.get("/api/status").json()
     assert data["status"] == "operational"
-    assert "api_configured" in data
-    assert "agent_sdk_available" in data
-    assert "sqlite_available" in data
+    assert {"api_configured", "agent_sdk_available", "sqlite_available"} <= data.keys()
 
-def test_research_execution_pipeline():
-    payload = {
-        "topic": "Explain vector databases vs hybrid search for RAG",
-        "role": "BUILDER"
-    }
-    response = client.post("/api/research", json=payload)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["success"] is True
-    assert len(data["steps"]) >= 5
-    assert len(data["sub_agent_findings"]) >= 1
-    assert "raw_markdown" in data["report"]
 
-def test_sqlite_csv_analysis():
-    service = SQLiteDataService()
-    res = service.run_sales_analysis("data/sample_sales.csv")
-    assert "highest_revenue_category" in res
-    assert res["highest_revenue_category"] in ["Electronics", "Services", "Software", "Hardware"]
-    assert res["category_revenue"] > 0
+def test_live_missing_key_does_not_simulate(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(routes, "harness", ClaudeAgentHarness())
+    result = client.post("/api/research", json={"topic": "RAG systems"})
+    assert result.status_code == 503
+    assert "ANTHROPIC_API_KEY" in result.json()["detail"]
 
-def test_rbac_permissions():
-    # READER should be permitted to read, but denied for edit_file
-    assert RBACManager.check_permission(UserRole.READER, "read") is True
-    assert RBACManager.check_permission(UserRole.READER, "edit_file") is False
-    assert RBACManager.check_permission(UserRole.BUILDER, "edit_file") is True
-    assert RBACManager.check_permission(UserRole.ADMIN, "admin_config") is True
 
-def test_security_command_sanitization():
-    # Valid command
-    assert RBACManager.validate_command("dir") is True
-    
-    # Destructive commands must raise PermissionDeniedError
-    with pytest.raises(PermissionDeniedError):
-        RBACManager.validate_command("rm -rf /")
+def test_sample_offline_real_data(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    fake = FakeRunner()
+    monkeypatch.setattr(routes, "harness", ClaudeAgentHarness(runner=fake))
+    result = client.post("/api/research", json={"topic": "Demo", "mode": "sample"})
+    assert result.status_code == 200
+    data = result.json()
+    assert data["mode"] == "sample"
+    assert data["report"]["verification_result"]["passed"]
+    assert data["report"]["quantitative_analysis"]["category_revenue"] > 0
+    assert "no LLM" in data["report"]["raw_markdown"]
+    assert data["agent_trace"] == [] and fake.calls == []
 
-    with pytest.raises(PermissionDeniedError):
-        RBACManager.validate_command("cat .env")
 
-def test_git_reversibility_manager():
-    git_mgr = GitReversibilityManager()
-    is_git = git_mgr.is_git_repo()
-    assert isinstance(is_git, bool)
-    checkpoint = git_mgr.create_checkpoint("Unit test checkpoint")
-    assert "success" in checkpoint
+def test_live_separate_research_review(monkeypatch):
+    fake = FakeRunner()
+    monkeypatch.setattr(routes, "harness", ClaudeAgentHarness(runner=fake))
+    result = client.post("/api/research", json={"topic": "SQLite aggregates"})
+    assert result.status_code == 200
+    data = result.json()
+    assert data["mode"] == "live"
+    assert data["report"]["verification_result"]["passed"]
+    assert [x[1] for x in fake.calls] == [ResearchDraft, ReviewDraft]
+    assert fake.calls[0][2] and not fake.calls[1][2]
+    assert len(data["agent_trace"]) == 2
+    assert data["report"]["sources_used"] == ["https://sqlite.org/lang_aggfunc.html"]
 
-def test_skills_registry():
-    registry = SkillsRegistry()
-    research_skill = registry.get_skill("research")
-    assert research_skill is not None
-    assert "Research Capability Skill" in research_skill
 
-def test_sub_agents_orchestration():
-    orchestrator = SubAgentOrchestrator()
-    finding = orchestrator.run_research_agent("RAG systems architecture")
-    assert finding.agent_type == "Research Agent"
-    assert len(finding.findings) > 0
+@pytest.mark.parametrize("kwargs", [{"issue": True}, {"bad_source": True}])
+def test_failed_verification_is_visible(monkeypatch, kwargs):
+    monkeypatch.setattr(routes, "harness", ClaudeAgentHarness(runner=FakeRunner(**kwargs)))
+    data = client.post("/api/research", json={"topic": "Review"}).json()
+    assert not data["report"]["verification_result"]["passed"]
+    assert "FLAGGED" in data["report"]["raw_markdown"]
+    assert "Review the flagged issues" in data["report"]["final_recommendation"]
 
-    verification = orchestrator.run_verification_agent([finding])
-    assert verification.passed is True
+
+def test_sqlite_isolation_and_reconciliation():
+    s = SQLiteDataService()
+    first = s.run_sales_analysis(str(ROOT / "data/sample_sales.csv"))
+    second = s.run_sales_analysis(str(ROOT / "data/sample_sales.csv"))
+    assert first == second
+    assert ClaudeAgentHarness._verify_metrics(first)["passed"]
+    first["overall_summary"]["rows"][0][1] += 500
+    assert not ClaudeAgentHarness._verify_metrics(first)["passed"]
+
+
+def test_csv_endpoint_rejects_other_paths():
+    assert client.post("/api/analyze-csv", json={"file_path": "../../etc/passwd"}).status_code == 403
+    assert client.post("/api/analyze-csv", json={}).status_code == 200
+
+
+def test_local_git_demo_never_changes_original():
+    target = ROOT / "data/demo_target.py"
+    before = target.read_bytes()
+    payload = {"target_file": "data/demo_target.py", "modification_description": "demo",
+               "new_content": "def f():\n    return 1\n", "role": "BUILDER"}
+    valid = client.post("/api/safe-edit", json=payload)
+    assert valid.status_code == 200 and valid.json()["action"] == "kept_in_demo"
+    payload["new_content"] = "def broken("
+    invalid = client.post("/api/safe-edit", json=payload)
+    assert invalid.json()["action"] == "rolled_back"
+    assert target.read_bytes() == before
+    payload["target_file"] = "../.env"
+    assert client.post("/api/safe-edit", json=payload).status_code == 403
+    payload.update(target_file="data/demo_target.py", role="READER")
+    assert client.post("/api/safe-edit", json=payload).status_code == 403
+
+
+def test_actual_sdk_contract_and_tool_allowlist(monkeypatch):
+    import claude_agent_sdk as sdk
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-placeholder-not-real")
+    async def fake_query(*, prompt, options):
+        assert options.tools == ["WebSearch"]
+        assert options.allowed_tools == ["WebSearch"]
+        assert options.strict_mcp_config and not options.setting_sources
+        assert options.max_budget_usd <= 0.25 and options.max_turns == 8
+        assert "Bash" in options.disallowed_tools
+        assert options.output_format["type"] == "json_schema"
+        yield sdk.AssistantMessage(content=[sdk.ToolUseBlock(id="x", name="WebSearch",
+                                    input={"query":"SQLite"})], model="fake-test")
+        yield sdk.ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1,
+            is_error=False, num_turns=2, session_id="fake", total_cost_usd=0.01,
+            structured_output={"findings":["SQLite aggregates"], "sources":[],
+                               "limitations":[], "recommendation":"Test"})
+    monkeypatch.setattr(sdk, "query", fake_query)
+    run = asyncio.run(ClaudeRunner().run("Test", ResearchDraft, web_search=True))
+    assert run.turns == 2 and run.tools == ("WebSearch",)
+    assert run.payload.findings == ["SQLite aggregates"]
+
+
+def test_sdk_failure_not_reported_success(monkeypatch):
+    import claude_agent_sdk as sdk
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-placeholder-not-real")
+    async def fake_query(**kwargs):
+        yield sdk.ResultMessage(subtype="error_max_turns", duration_ms=1, duration_api_ms=1,
+                                is_error=True, num_turns=8, session_id="fake")
+    monkeypatch.setattr(sdk, "query", fake_query)
+    with pytest.raises(AgentExecutionError):
+        asyncio.run(ClaudeRunner().run("Test", ResearchDraft, web_search=True))

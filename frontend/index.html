@@ -18,16 +18,16 @@
                 <div class="logo-icon">🤖</div>
                 <div class="brand-text">
                     <h1>ResearchPilot</h1>
-                    <span class="badge">Claude Agent SDK Architecture</span>
+                    <span class="badge">Claude Agent SDK Workbench</span>
                 </div>
             </div>
             <div class="header-controls">
                 <div class="role-selector-container">
-                    <label for="rbacRole">RBAC Role:</label>
+                    <label for="rbacRole">Local demo role:</label>
                     <select id="rbacRole" class="select-input">
-                        <option value="BUILDER" selected>BUILDER (Full Capabilities)</option>
+                        <option value="BUILDER" selected>BUILDER (Demo edit allowed)</option>
                         <option value="READER">READER (Read & Analysis Only)</option>
-                        <option value="ADMIN">ADMIN (System Operations)</option>
+                        <option value="ADMIN">ADMIN (Demo edit allowed)</option>
                     </select>
                 </div>
             </div>
@@ -46,16 +46,16 @@
             <h3>⚡ Quick Run Demo Scenarios</h3>
             <div class="presets-grid">
                 <button class="preset-btn" id="btnDemo1">
-                    <span class="preset-title">DEMO 1 — RAG Architecture Research</span>
+                    <span class="preset-title">DEMO 1 — Live RAG Research</span>
                     <span class="preset-desc">Vector DBs vs Hybrid Search vs Knowledge Graphs for RAG</span>
                 </button>
                 <button class="preset-btn" id="btnDemo2">
-                    <span class="preset-title">DEMO 2 — CSV & SQLite Data Analysis</span>
+                    <span class="preset-title">DEMO 2 — Offline SQLite Data Analysis</span>
                     <span class="preset-desc">Calculate highest revenue category & AOV using SQL</span>
                 </button>
                 <button class="preset-btn" id="btnDemo3">
                     <span class="preset-title">DEMO 3 — Safe Code Modification</span>
-                    <span class="preset-desc">Git checkpoint -> Modify -> Verify -> Rollback on error</span>
+                    <span class="preset-desc">Disposable Git workspace → syntax check → rollback</span>
                 </button>
             </div>
         </section>

@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Literal
 from pydantic import BaseModel, Field
 
 class UserRole(str, Enum):
@@ -38,8 +38,10 @@ class ResearchReport(BaseModel):
     raw_markdown: str
 
 class ResearchRequest(BaseModel):
-    topic: str
+    topic: str = Field(min_length=1, max_length=2000)
     role: UserRole = UserRole.BUILDER
+    mode: Literal["live", "sample"] = "live"
+    include_sample_data: bool = False
 
 class ResearchResponse(BaseModel):
     success: bool = True
@@ -47,7 +49,9 @@ class ResearchResponse(BaseModel):
     steps: List[AgentStepProgress]
     sub_agent_findings: List[SubAgentFinding]
     report: ResearchReport
+    agent_trace: List[Dict[str, Any]] = Field(default_factory=list)
     execution_time_seconds: float
+    mode: Literal["live", "sample"] = "live"
 
 class CSVAnalysisRequest(BaseModel):
     file_path: str = "data/sample_sales.csv"
@@ -57,7 +61,7 @@ class CSVAnalysisRequest(BaseModel):
 class SafeEditRequest(BaseModel):
     target_file: str
     modification_description: str
-    new_content: str
+    new_content: str = Field(max_length=16000)
     role: UserRole = UserRole.BUILDER
 
 class SystemStatusResponse(BaseModel):
