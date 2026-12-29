@@ -1,17 +1,7 @@
-# The Gather → Action → Verify Loop
+# Gather → Action → Verify
 
-ResearchPilot implements an explicit conceptual loop to ensure reliable, high-confidence agent execution.
-
-## 1. GATHER
-- **Input Parsing**: Deconstructs user intent, RBAC role parameters, and prompt specifications.
-- **Context Collection**: Inspects workspace files, available datasets (`data/sample_sales.csv`), and environment capabilities.
-
-## 2. ACTION
-- **Progressive Skill Loading**: Fetches domain-specific instructions (`skills/research/SKILL.md`, `skills/data_analysis/SKILL.md`) dynamically.
-- **Sub-Agent Delegation**: Launches specialized agents (Research Agent, Data Analyst Agent) to gather domain evidence and run SQLite queries without polluting the main harness context.
-- **Tool Invocation**: Invokes path-validated tools (`read_file`, `analyze_csv`, `query_sqlite`).
-
-## 3. VERIFY
-- **Structural Integrity**: Confirms findings are non-empty and formatted correctly.
-- **Numerical Sanity**: Validates SQL aggregates (`SUM`, `AVG`) against expected non-negative constraints.
-- **Contradiction Detection**: Checks for logical discrepancies before finalizing the report.
+1. Validate the topic. If requested, compute sample data aggregates locally.
+2. Load research skill guidance; execute a bounded real Gemini SDK (local evidence tool) or Claude Agent SDK query with structured output. Claude web research requires observed WebSearch use; Gemini retrieves bounded bundled notes or sample metrics without paid search grounding.
+3. Create a fresh verification session using its own skill and no tools. Review the draft, evidence and limitations, detect inconsistencies, and validate citation URL syntax.
+4. Reconcile deterministic SQLite metrics where present. Assemble the report and expose per-stage turns, usage cost metadata, and tool names.
+5. Flag failed verification explicitly; missing credentials, quotas or failed SDK execution return an error rather than invented results.

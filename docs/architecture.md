@@ -1,36 +1,5 @@
-# ResearchPilot System Architecture
+# Architecture
 
-## Overview
-ResearchPilot is designed around a modular, multi-tier agent architecture built on top of the **Claude Agent SDK**.
+FastAPI validates the request and invokes the harness. The live research stage and verification stage use separate, bounded Gemini Gen AI SDK calls or optional Claude Agent SDK sessions. The first uses a restricted local reference/SQLite tool for Gemini, or WebSearch for Claude; the second receives only the structured draft/optional sample metrics and cannot use tools. The local sample route calculates SQL aggregates in a request-local database, then reconciles counts and totals without an LLM.
 
-```
-User Input (UI / API)
-        │
-        ▼
-   FastAPI Server (app/main.py & app/api/routes.py)
-        │
-        ▼
-   Claude Agent Harness (app/agents/claude_harness.py)
-        │
-   ┌────┴───────────────────────────┐
-   │  Gather -> Action -> Verify     │
-   └────┬───────────────────────────┘
-        │
-   ┌────┼───────────────────────────┬───────────────────────────┐
-   ▼    ▼                           ▼                           ▼
-Skills Registry            Sub-Agent Orchestrator        Agent Tools             RBAC & Security
-(app/skills/)              (app/agents/sub_agents.py)    (app/tools/tools.py)    (app/security/rbac.py)
- ├── research/SKILL.md      ├── Research Agent            ├── read_file           ├── READER / BUILDER / ADMIN
- ├── data_analysis/         ├── Data Analyst Agent        ├── list_files          ├── Command Sanitizer
- ├── verification/          └── Verification Agent        ├── analyze_csv         └── Git Reversibility
- └── reporting/                                           ├── query_sqlite            (app/services/git_reversibility.py)
-                                                          └── verify_output
-```
-
-## Key Components
-1. **Agent Harness**: Manages state, prompt structure, and step execution.
-2. **Sub-Agent Delegation**: Prevents context pollution by isolating raw research outputs and CSV queries inside dedicated sub-agent contexts.
-3. **Progressive Context Disclosure**: Loads skill guidelines dynamically when required instead of crowding system prompts.
-4. **SQLite Analytical Engine**: Imports CSV datasets on the fly and executes SQL queries (`SUM`, `AVG`, `COUNT`, `GROUP BY`).
-5. **RBAC & Security Layer**: Restricts capabilities according to permission levels and blocks destructive command patterns.
-6. **Git Reversibility**: Creates checkpoints prior to automated file modifications and rolls back if verification fails.
+The API returns structured findings, limitations, verification verdict, actual stage traces and a plaintext Markdown report. Offline sample results are clearly labeled. An SDK failure never generates a synthetic success report.

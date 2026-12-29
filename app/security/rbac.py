@@ -29,10 +29,10 @@ class RBACManager:
         Actions: 'read', 'analyze', 'edit_file', 'run_command', 'admin_config'
         """
         if role == UserRole.ADMIN:
-            return True
+            return action in {"read", "analyze", "edit_file"}
             
         if role == UserRole.BUILDER:
-            allowed_actions = {"read", "analyze", "edit_file", "run_command"}
+            allowed_actions = {"read", "analyze", "edit_file"}
             return action in allowed_actions
             
         if role == UserRole.READER:

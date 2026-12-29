@@ -1,20 +1,9 @@
-# Security & Permission Model (RBAC)
+# Local security boundaries
 
-Security is implemented as a first-class feature in ResearchPilot.
+The role selector demonstrates a local policy, not authentication. The server is intended to bind to localhost and rejects unexpected Host headers. Do not expose it publicly without real authentication and usage controls.
 
-## Role Tiers
-1. **READER**:
-   - **Allowed**: Read project files, analyze CSV datasets, view generated reports.
-   - **Prohibited**: Modify source code files, execute terminal commands.
-2. **BUILDER**:
-   - **Allowed**: Read files, run approved non-destructive shell commands, modify project files under Git checkpoint supervision.
-   - **Prohibited**: Access environment secrets (`.env`), run disk format or destructive system commands.
-3. **ADMIN**:
-   - Full management and operational capabilities.
+Live sessions use fresh temporary working directories, explicit tool lists, no inherited settings, no MCP servers, bounded turns and timeouts. Only Claude research has WebSearch. Gemini research uses an allowlisted local evidence tool, not paid web grounding; neither stage has shell or arbitrary read/write access. Tool configuration and environment keys are server-side. Research prompts and findings are untrusted data.
 
-## Command Sanitization & Filtering
-Terminal executions are filtered against regex rules blocking destructive operations:
-- `rm -rf`
-- `format` / `mkfs` / `dd`
-- Reading secret files (`cat .env`, `Get-Content .env`)
-- Attempting credential extraction
+CSV analysis permits only the bundled sample file. The safe-edit endpoint accepts only the disposable demo target, never modifies the checkout and never executes submitted code. The frontend escapes user/model-generated values before using HTML rendering.
+
+Gemini primary/backup keys are read only from environment variables. On 429 retry once on the same key then stop; backup is only for invalid credentials. Free-tier API content may be used to improve the provider's products; do not submit secrets or private data.

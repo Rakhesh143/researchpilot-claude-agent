@@ -1,23 +1,21 @@
 import os
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from dotenv import load_dotenv
+from pathlib import Path
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from app.api.routes import router
 
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
 app = FastAPI(
     title="ResearchPilot — Autonomous AI Research Agent",
-    description="Production-grade AI Research Agent powered by Claude Agent SDK architecture",
-    version="1.0.0"
+    description="Local research workbench with live Claude Agent SDK and deterministic sample analysis",
+    version="2.0.0"
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 
 app.include_router(router)
 
