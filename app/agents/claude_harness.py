@@ -1,10 +1,12 @@
 """ResearchPilot runner: real SDK research + isolated audit; explicit local sample demo."""
+import asyncio
+import os
 from pathlib import Path
 import time
 
 from app.agents.sub_agents import SubAgentOrchestrator, valid_source
 from app.agents.gemini_runner import GeminiRunner
-from app.agents.sdk_runner import ClaudeRunner
+from app.agents.sdk_runner import AgentExecutionError, ClaudeRunner
 from app.models.schemas import (
     AgentStepProgress, ResearchRequest, ResearchResponse, ResearchReport,
     SubAgentFinding, VerificationResult,
@@ -52,15 +54,20 @@ class ClaudeAgentHarness:
                                                 details="Computed sample data SQL aggregates before passing them to the model."))
             steps.append(AgentStepProgress(step="Research skill loaded",
                                             details="Loaded the research-stage skill for contextual guidance."))
-            research_run = await orchestrator.run_research_agent(request.topic, metrics or None)
-            draft = research_run.payload
-            provider_label = research_run.provider
-            trace.append(research_run.trace("research"))
-            findings.insert(0, orchestrator.finding(draft, request.topic, research_run))
-            sources.extend(s.url for s in draft.sources if valid_source(s.url) and (research_run.observed_urls is None or s.url in research_run.observed_urls))
-            steps.append(AgentStepProgress(step="Live research agent", details=f"{provider_label} returned structured findings."))
-            verification, verify_trace = await orchestrator.run_verification_agent(draft, metrics or None, research_run)
-            trace.append(verify_trace)
+            workflow_timeout = float(os.getenv("RESEARCHPILOT_WORKFLOW_TIMEOUT_SECONDS", "120"))
+            try:
+                async with asyncio.timeout(workflow_timeout):
+                    research_run = await orchestrator.run_research_agent(request.topic, metrics or None)
+                    draft = research_run.payload
+                    provider_label = research_run.provider
+                    trace.append(research_run.trace("research"))
+                    findings.insert(0, orchestrator.finding(draft, request.topic, research_run))
+                    sources.extend(s.url for s in draft.sources if valid_source(s.url) and (research_run.observed_urls is None or s.url in research_run.observed_urls))
+                    steps.append(AgentStepProgress(step="Live research agent", details=f"{provider_label} returned structured findings."))
+                    verification, verify_trace = await orchestrator.run_verification_agent(draft, metrics or None, research_run)
+                    trace.append(verify_trace)
+            except TimeoutError:
+                raise AgentExecutionError("Research workflow timed out before completion.") from None
             if metrics:
                 check = self._verify_metrics(metrics)
                 verification.checks.append(check)

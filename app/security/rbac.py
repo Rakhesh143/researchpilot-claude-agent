@@ -1,3 +1,5 @@
+import hmac
+import os
 import re
 from typing import List
 from app.models.schemas import UserRole
@@ -62,3 +64,29 @@ class RBACManager:
         if ".env" in path or "secrets" in path.lower():
             raise PermissionDeniedError("Security Alert: Access to environment secrets is prohibited.")
         return True
+
+    @staticmethod
+    def resolve_effective_role(requested_role: UserRole, authorization: str | None) -> UserRole:
+        """
+        Derive the caller's role server-side when RESEARCHPILOT_API_TOKEN is configured.
+        Prevents client-supplied role escalation in deployed environments while preserving
+        local demo behavior when no server token is set.
+        """
+        expected_token = os.getenv("RESEARCHPILOT_API_TOKEN", "").strip()
+        if not expected_token:
+            return requested_role
+
+        provided = ""
+        if authorization and authorization.lower().startswith("bearer "):
+            provided = authorization[7:].strip()
+        if not provided or not hmac.compare_digest(provided, expected_token):
+            raise PermissionDeniedError("Authentication required: invalid or missing bearer token.")
+
+        raw_server_role = os.getenv("RESEARCHPILOT_SERVER_ROLE", UserRole.BUILDER.value).strip().upper()
+        try:
+            server_role = UserRole(raw_server_role)
+        except ValueError:
+            server_role = UserRole.READER
+
+        rank = {UserRole.READER: 0, UserRole.BUILDER: 1, UserRole.ADMIN: 2}
+        return requested_role if rank[requested_role] <= rank[server_role] else server_role

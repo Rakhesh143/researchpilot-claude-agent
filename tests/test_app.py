@@ -148,3 +148,28 @@ def test_sdk_failure_not_reported_success(monkeypatch):
     monkeypatch.setattr(sdk, "query", fake_query)
     with pytest.raises(AgentExecutionError):
         asyncio.run(ClaudeRunner().run("Test", ResearchDraft, web_search=True))
+
+
+def test_server_rbac_blocks_client_role_escalation(monkeypatch):
+    monkeypatch.setenv("RESEARCHPILOT_API_TOKEN", "secret-token")
+    monkeypatch.setenv("RESEARCHPILOT_SERVER_ROLE", "READER")
+    payload = {"target_file": "data/demo_target.py", "modification_description": "demo",
+               "new_content": "def f():\n    return 1\n", "role": "BUILDER"}
+    assert client.post("/api/safe-edit", json=payload).status_code == 403
+    assert client.post("/api/safe-edit", json=payload, headers={"Authorization": "Bearer wrong"}).status_code == 403
+    # Even with valid token, server role READER caps client-supplied BUILDER
+    assert client.post("/api/safe-edit", json=payload, headers={"Authorization": "Bearer secret-token"}).status_code == 403
+    # READ-level analysis succeeds with valid token
+    assert client.post("/api/analyze-csv", json={"role": "BUILDER"}, headers={"Authorization": "Bearer secret-token"}).status_code == 200
+
+
+def test_workflow_timeout_budget_returns_502(monkeypatch):
+    class SlowRunner:
+        async def run(self, *args, **kwargs):
+            await asyncio.sleep(0.2)
+            raise AssertionError("Should have timed out")
+    monkeypatch.setenv("RESEARCHPILOT_WORKFLOW_TIMEOUT_SECONDS", "0.01")
+    monkeypatch.setattr(routes, "harness", ClaudeAgentHarness(runner=SlowRunner()))
+    res = client.post("/api/research", json={"topic": "Timeout check"})
+    assert res.status_code == 502
+    assert "timed out" in res.json()["detail"].lower()

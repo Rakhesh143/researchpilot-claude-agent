@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from app.models.schemas import ResearchRequest, ResearchResponse, CSVAnalysisRequest, SafeEditRequest, SystemStatusResponse, UserRole
 from app.agents.claude_harness import ClaudeAgentHarness
 from app.agents.sdk_runner import AgentUnavailable, AgentExecutionError, api_configured
@@ -41,8 +41,15 @@ def get_system_status():
 
 
 @router.post("/research", response_model=ResearchResponse)
-async def execute_research(request: ResearchRequest):
-    if not RBACManager.check_permission(request.role, "read"):
+async def execute_research(
+    request: ResearchRequest,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+):
+    try:
+        effective_role = RBACManager.resolve_effective_role(request.role, authorization)
+    except PermissionDeniedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    if not RBACManager.check_permission(effective_role, "read"):
         raise HTTPException(status_code=403, detail="Permission denied.")
     try:
         return await harness.execute_research_workflow(request)
@@ -55,17 +62,28 @@ async def execute_research(request: ResearchRequest):
 
 
 @router.post("/analyze-csv")
-def analyze_csv_endpoint(request: CSVAnalysisRequest):
+def analyze_csv_endpoint(
+    request: CSVAnalysisRequest,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+):
     try:
-        return local_tools.analyze_csv(request.file_path, request.role)
+        effective_role = RBACManager.resolve_effective_role(request.role, authorization)
+        return local_tools.analyze_csv(request.file_path, effective_role)
     except PermissionDeniedError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
 
 
 @router.post("/safe-edit")
-def safe_edit_endpoint(request: SafeEditRequest):
+def safe_edit_endpoint(
+    request: SafeEditRequest,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+):
     """Explicit demo only: modify a disposable Git workspace, never host files."""
-    if not RBACManager.check_permission(request.role, "edit_file"):
+    try:
+        effective_role = RBACManager.resolve_effective_role(request.role, authorization)
+    except PermissionDeniedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    if not RBACManager.check_permission(effective_role, "edit_file"):
         raise HTTPException(status_code=403, detail="Reader cannot edit even the demo.")
     if request.target_file != "data/demo_target.py":
         raise HTTPException(status_code=403, detail="Only the isolated demo target can be modified.")
